@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FAFAF9">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ふたりのメモ">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="favicon.svg">
+<title>ふたりのメモ</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root {
+    --bg: #F0F7FB;
+    --bg-hover: #E8F1F7;
+    --card: #FFFFFF;
+    --primary: #4A8FB5;
+    --primary-dark: #3A7595;
+    --primary-soft: #DDEBF4;
+    --primary-on: #FFFFFF;
+    --text: #1F3A4D;
+    --text-soft: #5D7A8C;
+    --text-muted: #94A8B8;
+    --border: #D5E2EB;
+    --border-soft: #E5EDF2;
+    --done-bg: #EAF2F7;
+    --done-text: #94A8B8;
+    --danger: #C56A6A;
+    --danger-bg: #F8EBEB;
+    --warning-bg: #FCF4E2;
+    --shadow-sm: 0 1px 3px rgba(74, 143, 181, 0.08);
+    --shadow-md: 0 4px 16px rgba(74, 143, 181, 0.14);
+    --shadow-lg: 0 -8px 24px rgba(74, 143, 181, 0.10);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); overscroll-behavior-y: contain; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    max-width: 540px;
+    margin: 0 auto;
+    padding:
+      max(28px, calc(env(safe-area-inset-top) + 16px))
+      max(20px, env(safe-area-inset-right))
+      max(96px, calc(env(safe-area-inset-bottom) + 64px))
+      max(20px, env(safe-area-inset-left));
+    color: var(--text);
+    min-height: 100vh;
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    font-size: 16px;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: 0.02em; color: var(--text); }
+  h2 { font-size: 18px; font-weight: 600; margin: 0 0 12px; color: var(--text); }
+  h3 { font-size: 16px; font-weight: 600; margin: 0 0 10px; color: var(--text); }
+
+  /* ─── loading ─── */
+  .loading-bar {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 3px; z-index: 300; pointer-events: none;
+    background: transparent; overflow: hidden;
+    display: none;
+  }
+  .loading-bar.show { display: block; }
+  .loading-bar::before {
+    content: ''; position: absolute;
+    top: 0; bottom: 0; left: -40%; width: 40%;
+    background: linear-gradient(90deg, transparent, var(--primary), transparent);
+    animation: bar-slide 1.2s ease-in-out infinite;
+  }
+  @keyframes bar-slide {
+    0%   { left: -40%; }
+    100% { left: 100%; }
+  }
+  .spinner {
+    display: inline-block; vertical-align: -3px;
+    width: 16px; height: 16px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 8px;
+  }
+  .spinner.lg { width: 24px; height: 24px; border-width: 3px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .auth-loading {
+    display: none;
+    margin: 20px auto 0;
+    color: var(--primary);
+  }
+  .auth-loading.show { display: inline-block; }
+
+  /* app header */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    gap: 8px;
+  }
+  .settings-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0; cursor: pointer; display: none;
+    width: 44px; height: 44px;
+    align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .settings-btn.show { display: inline-flex; }
+  .settings-btn svg { width: 20px; height: 20px; stroke: var(--primary); fill: none; stroke-width: 1.6; }
+  .settings-btn:hover { background: var(--bg-hover); }
+  .settings-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 0; margin-bottom: 22px; border-bottom: 1px solid var(--border); }
+  .tab {
+    flex: 1; background: transparent; border: none;
+    padding: 14px 12px; font-size: 15px; font-weight: 500; color: var(--text-soft);
+    cursor: pointer; font-family: inherit;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; min-height: 48px;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; border-radius: 6px; }
+  .tab-badge {
+    display: none; margin-left: 6px;
+    background: var(--danger); color: #FFF; font-size: 11px; font-weight: 700;
+    padding: 2px 7px; border-radius: 10px; vertical-align: 1px; min-width: 20px;
+  }
+  .tab-badge.show { display: inline-block; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* form base */
+  input[type="text"], input[type="date"], input[type="time"], input[type="email"], input[type="tel"] {
+    font-family: inherit; font-size: 16px; padding: 14px 16px;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--card); color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s; width: 100%;
+  }
+  input::placeholder { color: var(--text-muted); }
+  input:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px var(--primary-soft); }
+  .pin-input {
+    text-align: center; font-size: 28px; letter-spacing: 0.6em;
+    padding: 16px; max-width: 220px; margin: 0 auto 12px; display: block;
+  }
+  .pin-label {
+    text-align: center; font-size: 13px; color: var(--text-soft);
+    margin: 0 0 4px;
+  }
+
+  .btn {
+    font-size: 15px; padding: 14px 20px; border: none; border-radius: 10px;
+    background: var(--primary); color: var(--primary-on); cursor: pointer;
+    font-weight: 500; font-family: inherit; min-height: 48px;
+    transition: background 0.15s, transform 0.1s, opacity 0.15s;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn:hover { background: var(--primary-dark); }
+  .btn:active { transform: scale(0.98); }
+  .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .btn:disabled {
+    background: var(--border); color: var(--text-muted);
+    cursor: not-allowed; box-shadow: none;
+  }
+  .btn-add { min-width: 56px; padding: 14px; font-size: 22px; font-weight: 300; line-height: 1; }
+  .btn-sub {
+    background: var(--card); color: var(--primary); font-size: 14px;
+    padding: 12px 16px; border: 1px solid var(--border); font-weight: 500;
+    min-height: 44px; box-shadow: none;
+  }
+  .btn-sub:hover { background: var(--bg-hover); color: var(--primary-dark); }
+  .btn-sub:disabled { background: var(--bg-hover); color: var(--text-muted); border-color: var(--border-soft); }
+
+  /* events composer */
+  .composer {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-bottom: 24px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .composer.editing { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+  .composer.editing::before {
+    content: 'なおして います';
+    display: block; font-size: 13px; font-weight: 700;
+    color: var(--primary); margin-bottom: 12px; letter-spacing: 0.06em;
+  }
+  .composer-row { margin-bottom: 14px; }
+  .composer-row:last-child { margin-bottom: 0; }
+  .chip-label {
+    display: block; font-size: 13px; color: var(--text-soft);
+    margin-bottom: 8px; font-weight: 500;
+  }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    padding: 10px 14px; font-size: 14px; font-weight: 500; color: var(--text);
+    cursor: pointer; font-family: inherit; min-height: 40px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .chip:hover { background: var(--bg-hover); border-color: var(--primary); }
+  .chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .chip.selected {
+    background: var(--primary); color: var(--primary-on); border-color: var(--primary);
+  }
+  .chip-link {
+    background: transparent; border: 1px dashed var(--border);
+    color: var(--text-soft); font-weight: 400;
+  }
+  .chip-link:hover { background: var(--bg-hover); border-style: dashed; }
+  .custom-input { display: none; margin-top: 10px; }
+  .custom-input.show { display: block; }
+  .composer-preview {
+    font-size: 15px; color: var(--text-soft); margin: 4px 0 14px;
+    min-height: 22px; line-height: 1.55;
+  }
+  .composer-preview strong { color: var(--primary); font-weight: 600; }
+  .composer-preview.empty { color: var(--text-muted); }
+  .btn-save { width: 100%; }
+
+  /* event list */
+  .event-group { margin-bottom: 22px; }
+  .event-group:last-child { margin-bottom: 0; }
+  .event-group-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 0 0 10px; padding: 0 4px;
+  }
+  .event-group-title {
+    font-size: 13px; color: var(--text-soft); font-weight: 600; letter-spacing: 0.04em;
+  }
+  .event-group.soon .event-group-title { color: var(--danger); }
+  .event-group-toggle {
+    background: transparent; border: none; font-size: 14px; color: var(--text-soft);
+    cursor: pointer; font-family: inherit; padding: 10px 14px;
+    border-radius: 6px; min-height: 44px;
+  }
+  .event-group-toggle:hover { background: var(--bg-hover); color: var(--primary); }
+  .event-group-list { display: block; }
+  .event-group.collapsed .event-group-list { display: none; }
+  .event-card {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 8px; position: relative;
+    box-shadow: var(--shadow-sm);
+  }
+  .event-group.soon .event-card { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger), var(--shadow-sm); }
+  .event-card.unseen { border-left: 4px solid var(--danger); padding-left: 13px; }
+  .event-card.done { background: var(--done-bg); }
+  .event-card.done .event-time, .event-card.done .event-text { color: var(--done-text); }
+  .event-card.done .event-text { text-decoration: line-through; text-decoration-color: var(--done-text); }
+  .event-card.passed .event-time { color: var(--done-text); }
+  .event-check {
+    position: relative; width: 28px; height: 28px;
+    border: 1.5px solid var(--text-muted); border-radius: 7px; background: var(--card);
+    cursor: pointer; flex-shrink: 0; padding: 0; font-family: inherit;
+    margin-top: 2px; transition: background 0.2s, border-color 0.2s;
+  }
+  .event-check::before { content: ''; position: absolute; inset: -10px; }
+  .event-check:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  .event-card.done .event-check { background: var(--primary); border-color: var(--primary); }
+  .event-card.done .event-check::after {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    width: 11px; height: 5px;
+    border-left: 2px solid #FFF; border-bottom: 2px solid #FFF;
+    transform: translate(-55%, -75%) rotate(-45deg);
+  }
+  .event-body { flex: 1; min-width: 0; }
+  .event-time {
+    font-size: 13px; color: var(--primary); font-weight: 600;
+    margin-bottom: 4px; letter-spacing: 0.02em;
+  }
+  .event-text {
+    font-size: 16px; color: var(--text); line-height: 1.5;
+    word-break: normal; overflow-wrap: anywhere;
+  }
+  .event-actions { display: flex; gap: 4px; margin-top: 10px; align-items: center; }
+  .event-actions .btn-link {
+    background: transparent; border: none; padding: 10px 14px;
+    font-size: 14px; color: var(--text-soft); cursor: pointer; font-family: inherit;
+    border-radius: 6px; min-height: 44px;
+  }
+  .event-actions .btn-link:hover { background: var(--bg-hover); color: var(--primary); }
+  .event-actions .btn-link.danger { margin-left: auto; }
+  .event-actions .btn-link.danger:hover { color: var(--danger); background: var(--danger-bg); }
+  .event-actions .btn-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .event-notify-warning {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--danger); margin-top: 6px;
+    background: var(--danger-bg); padding: 4px 8px; border-radius: 4px;
+  }
+  .event-notify-ok {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--primary); margin-top: 6px;
+    background: var(--primary-soft); padding: 4px 8px; border-radius: 4px;
+    font-weight: 500;
+  }
+
+  /* tasks */
+  .count { color: var(--text-soft); font-size: 14px; margin-bottom: 18px; min-height: 18px; }
+  .input-row { display: flex; gap: 8px; margin-bottom: 24px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  ul li {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 8px; font-size: 16px;
+    box-shadow: var(--shadow-sm);
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+  }
+  ul li.done { background: var(--done-bg); border-color: var(--border-soft); color: var(--done-text); }
+  ul li.done .text { text-decoration: line-through; text-decoration-color: var(--done-text); }
+  .check {
+    position: relative; width: 28px; height: 28px;
+    border: 1.5px solid var(--text-muted); border-radius: 7px; background: var(--card);
+    cursor: pointer; flex-shrink: 0; padding: 0; font-family: inherit;
+  }
+  .check::before { content: ''; position: absolute; inset: -10px; }
+  .check:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  ul li.done .check { background: var(--primary); border-color: var(--primary); }
+  ul li.done .check::after {
+    content: ''; position: absolute; left: 50%; top: 50%;
+    width: 11px; height: 5px;
+    border-left: 2px solid #FFF; border-bottom: 2px solid #FFF;
+    transform: translate(-55%, -75%) rotate(-45deg);
+  }
+  .text { flex: 1; min-width: 0; word-break: normal; overflow-wrap: anywhere; line-break: strict; line-height: 1.5; }
+  .seen-badge {
+    background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 600;
+    padding: 4px 10px; border-radius: 4px; border: 1px solid var(--primary-soft); flex-shrink: 0;
+  }
+  .footer {
+    margin-top: 28px; display: flex; flex-wrap: wrap;
+    gap: 10px; justify-content: space-between; align-items: center;
+  }
+  .seen-btn { display: none; min-height: 44px; }
+  .seen-btn.show { display: inline-block; }
+  .empty { text-align: center; color: var(--text-muted); padding: 56px 20px; font-size: 14px; }
+
+  /* toast */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    background: var(--text); color: var(--card);
+    padding: 14px 20px; border-radius: 10px;
+    font-size: 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none;
+    max-width: 90%; text-align: center;
+    box-shadow: var(--shadow-md); z-index: 290;
+  }
+  .toast.show { opacity: 1; }
+
+  /* bottom sheets */
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding:
+      18px max(20px, env(safe-area-inset-right))
+      calc(18px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    background: var(--card); border-top: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    transform: translateY(100%); transition: transform 0.25s;
+    z-index: 60; visibility: hidden; max-height: 90vh; overflow-y: auto;
+  }
+  .sheet.show { transform: translateY(0); visibility: visible; }
+  .sheet-text { font-size: 15px; margin: 0 0 14px; color: var(--text); line-height: 1.5; }
+  .sheet-text strong { font-weight: 600; color: var(--primary); }
+  .sheet-actions { display: flex; gap: 10px; }
+  .sheet-actions .btn { flex: 1; }
+  .sheet-error { color: var(--danger); font-size: 14px; margin: 8px 0 12px; }
+  .sheet-hint { color: var(--text-soft); font-size: 13px; margin: 12px 0 0; line-height: 1.5; }
+  .sheet-divider { border: 0; border-top: 1px solid var(--border-soft); margin: 22px 0; }
+  .settings-view { display: none; }
+  .settings-view.show { display: block; }
+  .form-label { display: block; font-size: 13px; color: var(--text-soft); margin: 14px 0 6px; font-weight: 500; }
+  .settings-field { margin-bottom: 4px; }
+  .settings-field-label {
+    font-size: 13px; color: var(--text-soft);
+    margin: 0 0 8px; font-weight: 500;
+  }
+  .settings-field-display {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 14px 16px;
+    background: var(--bg); border-radius: 10px;
+    border: 1px solid var(--border-soft);
+  }
+  .settings-field-display .value {
+    flex: 1; font-size: 15px; color: var(--text);
+    word-break: break-all; min-width: 0;
+  }
+  .settings-field-display .value.empty { color: var(--text-muted); font-style: italic; }
+  .settings-edit-btn {
+    flex-shrink: 0; font-size: 13px;
+    padding: 8px 14px; min-height: 38px;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--primary); border-radius: 8px;
+    cursor: pointer; font-family: inherit; font-weight: 500;
+  }
+  .settings-edit-btn:hover { background: var(--bg-hover); }
+  .settings-field-edit { display: none; margin-top: 10px; }
+  .settings-field-edit.show { display: block; }
+  .danger-warning {
+    background: var(--warning-bg); border: 1px solid #E5C77F;
+    border-radius: 8px; padding: 10px 12px; margin: 10px 0 12px;
+    font-size: 13px; color: #7A5A1F; line-height: 1.55;
+  }
+  .danger-warning strong { color: #5A3F0F; }
+
+  /* onboarding */
+  .onboarding-modal {
+    position: fixed; inset: 0;
+    background: rgba(31, 58, 77, 0.55);
+    display: none; z-index: 250;
+    overflow-y: auto;
+    padding: 20px;
+    align-items: center; justify-content: center;
+  }
+  .onboarding-modal.show { display: flex; }
+  .ob-card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 32px 24px 24px;
+    max-width: 440px; width: 100%;
+    box-shadow: var(--shadow-md);
+    margin: auto;
+  }
+  .ob-progress {
+    display: flex; gap: 6px; justify-content: center;
+    margin-bottom: 24px;
+  }
+  .ob-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--border);
+    transition: all 0.25s;
+  }
+  .ob-dot.active { background: var(--primary); width: 28px; border-radius: 4px; }
+  .ob-dot.done { background: var(--primary-soft); }
+  .ob-step { display: none; }
+  .ob-step.show { display: block; animation: ob-fade 0.3s ease-out; }
+  @keyframes ob-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .ob-icon {
+    width: 64px; height: 64px;
+    margin: 0 auto 16px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ob-icon svg { width: 32px; height: 32px; }
+  .ob-title {
+    font-size: 22px; font-weight: 700;
+    text-align: center; margin: 0 0 14px;
+    color: var(--text); line-height: 1.4;
+  }
+  .ob-text {
+    font-size: 15px; color: var(--text-soft);
+    text-align: center; line-height: 1.7;
+    margin: 0 0 24px;
+  }
+  .ob-text strong { color: var(--primary); font-weight: 600; }
+  .ob-form { margin-bottom: 18px; }
+  .ob-error {
+    color: var(--danger); font-size: 14px;
+    text-align: center; margin: 0 0 14px;
+  }
+  .ob-actions { display: flex; gap: 10px; }
+  .ob-actions .btn { flex: 1; }
+
+  /* help fab + interactive tour */
+  .help-fab {
+    position: fixed;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    background: var(--primary); color: var(--primary-on);
+    border: none; cursor: pointer;
+    font-size: 22px; font-weight: 600; font-family: inherit;
+    box-shadow: var(--shadow-md);
+    z-index: 80;
+    display: inline-flex; align-items: center; justify-content: center;
+    line-height: 1;
+  }
+  .help-fab:hover { background: var(--primary-dark); }
+  .help-fab:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+  .tour-overlay {
+    position: fixed; inset: 0;
+    background: rgba(31, 58, 77, 0.65);
+    z-index: 200;
+    display: none;
+  }
+  .tour-overlay.show { display: block; }
+  body.tour-on .tour-highlight {
+    position: relative;
+    z-index: 210 !important;
+    outline: 4px solid var(--primary);
+    outline-offset: 4px;
+    border-radius: 10px;
+    animation: tour-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes tour-pulse {
+    0%, 100% { outline-offset: 4px; outline-color: var(--primary); }
+    50%      { outline-offset: 10px; outline-color: var(--primary-soft); }
+  }
+  .tour-tooltip {
+    position: fixed;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: var(--shadow-md);
+    z-index: 250;
+    max-width: 500px;
+    margin: 0 auto;
+    display: none;
+    animation: tour-pop 0.25s ease-out;
+  }
+  @keyframes tour-pop {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  .tour-tooltip.show { display: block; }
+  .tour-progress {
+    font-size: 12px; color: var(--primary);
+    font-weight: 700; margin: 0 0 8px;
+    letter-spacing: 0.08em;
+  }
+  .tour-title {
+    font-size: 18px; font-weight: 700;
+    margin: 0 0 8px; color: var(--text);
+    line-height: 1.4;
+  }
+  .tour-text {
+    font-size: 15px; color: var(--text-soft);
+    line-height: 1.7; margin: 0 0 16px;
+  }
+  .tour-text strong { color: var(--primary); font-weight: 600; }
+  .tour-actions {
+    display: flex; gap: 8px; align-items: center;
+  }
+  .tour-skip {
+    background: transparent; border: none;
+    color: var(--text-muted); font-size: 13px;
+    padding: 10px; cursor: pointer;
+    font-family: inherit; margin-right: auto;
+    min-height: 40px;
+  }
+  .tour-prev, .tour-next {
+    font-family: inherit; cursor: pointer;
+    border-radius: 8px; font-size: 14px;
+    font-weight: 600; min-height: 44px;
+  }
+  .tour-prev {
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--primary); padding: 10px 14px;
+  }
+  .tour-prev:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tour-next {
+    background: var(--primary); color: var(--primary-on);
+    border: none; padding: 10px 20px;
+  }
+  .tour-next:hover { background: var(--primary-dark); }
+
+  /* auth */
+  .auth-screen {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+    background: var(--bg); z-index: 100;
+  }
+  .auth-card { width: 100%; max-width: 360px; text-align: center; }
+  .auth-card h1 { font-size: 22px; margin: 0 0 8px; color: var(--primary); }
+  .auth-card p { color: var(--text-soft); font-size: 14px; margin: 0 0 24px; }
+  .auth-error { color: var(--danger); font-size: 14px; margin-top: 16px; }
+  .gsi-wrap { display: flex; justify-content: center; }
+  .app-shell { display: none; }
+  .app-shell.ready { display: block; }
+
+  @media (max-width: 360px) {
+    body { padding:
+      max(20px, calc(env(safe-area-inset-top) + 12px))
+      max(14px, env(safe-area-inset-right))
+      max(88px, calc(env(safe-area-inset-bottom) + 56px))
+      max(14px, env(safe-area-inset-left));
+    }
+    .btn-sub { padding: 12px 12px; font-size: 13px; }
+    .btn { padding: 13px 16px; }
+    .chip { padding: 10px 12px; font-size: 13px; }
+    .tab { font-size: 14px; }
+    .help-fab { width: 48px; height: 48px; font-size: 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="loading-bar" id="loadingBar" aria-hidden="true"></div>
+
+  <div class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <h1>ふたりの メモ</h1>
+      <p>Googleアカウントで はいる</p>
+      <div class="gsi-wrap">
+        <div id="g_id_onload"
+             data-client_id="816733803424-3k0humgpmiqnim0ikkug86avv1m5qfi1.apps.googleusercontent.com"
+             data-callback="onGoogleSignIn"
+             data-auto_prompt="true"
+             data-itp_support="true"
+             data-use_fedcm_for_prompt="true"
+             data-use_fedcm_for_button="true"></div>
+        <div class="g_id_signin"
+             data-type="standard"
+             data-size="large"
+             data-theme="filled_black"
+             data-text="signin_with"
+             data-shape="pill"
+             data-locale="ja"></div>
+      </div>
+      <p class="auth-error" id="authError" hidden></p>
+      <div class="auth-loading" id="authLoading" aria-live="polite">
+        <span class="spinner lg"></span>
+        <p style="margin-top:14px; color: var(--text-soft); font-size: 14px;">じゅんび ちゅう...</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell" id="appShell">
+    <div class="app-header">
+      <h1>ふたりの メモ</h1>
+      <button class="settings-btn" id="settingsBtn" type="button" aria-label="せってい">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="メイン">
+      <button class="tab active" type="button" role="tab" data-tab="events" aria-selected="true">
+        よてい<span class="tab-badge" id="tabBadgeEvents" aria-label="あたらしい よてい"></span>
+      </button>
+      <button class="tab" type="button" role="tab" data-tab="tasks" aria-selected="false">
+        リスト
+      </button>
+    </nav>
+
+    <section class="tab-panel active" id="panelEvents" role="tabpanel" aria-label="よてい">
+      <div class="composer" aria-label="よてい いれる">
+        <div class="composer-row">
+          <input type="text" id="evText" placeholder="なに を しますか" maxlength="200" autocomplete="off" enterkeyhint="next">
+        </div>
+        <div class="composer-row">
+          <span class="chip-label" id="lblDate">いつ</span>
+          <div class="chip-row" role="radiogroup" aria-labelledby="lblDate">
+            <button class="chip" type="button" role="radio" aria-checked="false" data-date="today">きょう</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-date="tomorrow">あした</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-date="dayafter">あさって</button>
+            <button class="chip chip-link" type="button" id="customDateBtn">べつのひ</button>
+          </div>
+          <div class="custom-input" id="customDateWrap">
+            <input type="date" id="evDate" aria-label="ひづけ を えらぶ">
+          </div>
+        </div>
+        <div class="composer-row">
+          <span class="chip-label" id="lblHour">なんじ</span>
+          <div class="chip-row" role="radiogroup" aria-labelledby="lblHour">
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="6">6時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="8">8時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="10">10時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="12">12時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="14">14時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="16">16時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="18">18時</button>
+            <button class="chip" type="button" role="radio" aria-checked="false" data-hour="20">20時</button>
+            <button class="chip chip-link" type="button" id="customTimeBtn">べつのじかん</button>
+          </div>
+          <div class="custom-input" id="customTimeWrap">
+            <input type="time" id="evTime" aria-label="じかん を えらぶ">
+          </div>
+        </div>
+        <div class="composer-preview empty" id="evPreview" aria-live="polite">
+          ひづけ と じかん を えらんで ください
+        </div>
+        <button class="btn btn-save" id="evSave" type="button" disabled>ほぞん する</button>
+      </div>
+
+      <div id="evGroups"></div>
+      <div class="empty" id="evEmpty" style="display:none">
+        まだ よてい が ありません<br>うえで いれて みて ください
+      </div>
+    </section>
+
+    <section class="tab-panel" id="panelTasks" role="tabpanel" aria-label="やること" hidden>
+      <div class="count" id="count" aria-live="polite">よみこみちゅう</div>
+      <div class="input-row">
+        <input type="text" id="input" placeholder="やることを かく" maxlength="200" autocomplete="off" enterkeyhint="done">
+        <button class="btn btn-add" id="add" type="button" aria-label="ついかする">+</button>
+      </div>
+      <ul id="list" aria-label="やることリスト"></ul>
+      <div class="empty" id="empty" style="display:none">リストは からっぽです</div>
+      <div class="footer">
+        <button class="btn btn-sub" id="clearDone" type="button">おわったぶんを けす</button>
+        <button class="btn seen-btn" id="seen" type="button">みたよ を おくる</button>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- generic confirm sheet -->
+    <div class="sheet" id="sheet" role="dialog" aria-labelledby="sheetText" aria-hidden="true">
+      <p class="sheet-text" id="sheetText"></p>
+      <div class="sheet-actions">
+        <button class="btn btn-sub" id="sheetCancel" type="button">なおす</button>
+        <button class="btn" id="sheetOk" type="button">はい</button>
+      </div>
+    </div>
+
+    <!-- settings sheet -->
+    <div class="sheet" id="settingsSheet" role="dialog" aria-labelledby="settingsTitle" aria-hidden="true">
+      <h2 id="settingsTitle">せってい</h2>
+
+      <!-- view: 初回PIN設定 -->
+      <div class="settings-view" id="viewFirstPin">
+        <p class="sheet-text">はじめての せってい です。<br>4けた の すうじ を きめて ください。<br>つぎから この パスワードを いれないと せってい が ひらきません。</p>
+        <p class="pin-label">あたらしい パスワード</p>
+        <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input pin-autonext" id="pinNew1" data-next="pinNew2" placeholder="●●●●">
+        <p class="pin-label">もう1かい</p>
+        <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="pinNew2" placeholder="●●●●">
+        <p class="sheet-error" id="firstPinError" hidden></p>
+        <div class="sheet-actions">
+          <button class="btn btn-sub" id="firstPinCancel" type="button">あとで</button>
+          <button class="btn" id="firstPinSave" type="button">ほぞん</button>
+        </div>
+      </div>
+
+      <!-- view: PIN入力 -->
+      <div class="settings-view" id="viewPinLock">
+        <p class="sheet-text">パスワード を いれて ください</p>
+        <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="pinUnlock" placeholder="●●●●">
+        <p class="sheet-error" id="pinLockError" hidden></p>
+        <div class="sheet-actions">
+          <button class="btn btn-sub" id="pinLockCancel" type="button">やめる</button>
+          <button class="btn" id="pinLockOk" type="button">あける</button>
+        </div>
+        <p class="sheet-hint">わすれた ばあいは スプレッドシート の「settings」シート で「pinHash」の ぎょう を けして ください。</p>
+      </div>
+
+      <!-- view: メイン設定 -->
+      <div class="settings-view" id="viewSettings">
+        <!-- Owner email -->
+        <div class="settings-field">
+          <p class="settings-field-label">おかあさん (あなた) の メール</p>
+          <div class="settings-field-display" id="ownerDisplay">
+            <span class="value" id="ownerCurrent">—</span>
+            <button class="settings-edit-btn" id="ownerEditBtn" type="button">かえる</button>
+          </div>
+          <div class="settings-field-edit" id="ownerEdit">
+            <div class="danger-warning">
+              <strong>⚠ ちゅうい</strong><br>
+              じぶん の メール を かえる と、ほぞん の あと いちど ログアウト します。<br>
+              あたらしい メール で <strong>かならず ログイン できる</strong> ことを たしかめて から かえて ください。
+            </div>
+            <input type="email" id="ownerInput" placeholder="example@gmail.com" autocomplete="email">
+            <p class="sheet-error" id="ownerError" hidden></p>
+            <div class="sheet-actions" style="margin-top:12px">
+              <button class="btn btn-sub" id="ownerCancel" type="button">やめる</button>
+              <button class="btn" id="ownerSave" type="button">ほぞん</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="sheet-divider" style="margin: 18px 0">
+
+        <!-- Partner email -->
+        <div class="settings-field">
+          <p class="settings-field-label">息子さん の メール</p>
+          <div class="settings-field-display" id="partnerDisplay">
+            <span class="value" id="partnerCurrent">—</span>
+            <button class="settings-edit-btn" id="partnerEditBtn" type="button">かえる</button>
+          </div>
+          <div class="settings-field-edit" id="partnerEdit">
+            <input type="email" id="partnerInput" placeholder="example@gmail.com" autocomplete="email">
+            <p class="sheet-error" id="partnerError" hidden></p>
+            <div class="sheet-actions" style="margin-top:12px">
+              <button class="btn btn-sub" id="partnerCancel" type="button">やめる</button>
+              <button class="btn" id="savePartnerBtn" type="button">ほぞん</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="sheet-divider" style="margin: 18px 0">
+
+        <button class="btn btn-sub" id="changePinBtn" type="button" style="width:100%; margin-bottom: 10px;">パスワード を かえる</button>
+        <button class="btn btn-sub" id="settingsClose" type="button" style="width:100%">とじる</button>
+      </div>
+
+      <!-- view: PIN変更 -->
+      <div class="settings-view" id="viewChangePin">
+        <p class="sheet-text">あたらしい パスワード を きめて ください</p>
+        <p class="pin-label">あたらしい パスワード</p>
+        <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input pin-autonext" id="pinChange1" data-next="pinChange2" placeholder="●●●●">
+        <p class="pin-label">もう1かい</p>
+        <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="pinChange2" placeholder="●●●●">
+        <p class="sheet-error" id="changePinError" hidden></p>
+        <div class="sheet-actions">
+          <button class="btn btn-sub" id="changePinCancel" type="button">やめる</button>
+          <button class="btn" id="changePinSave" type="button">ほぞん</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- onboarding modal -->
+  <div class="onboarding-modal" id="onboardingModal" role="dialog" aria-labelledby="obTitleA" aria-hidden="true">
+    <div class="ob-card">
+      <div class="ob-progress" id="obProgress"></div>
+
+      <div class="ob-step" id="obWelcome">
+        <div class="ob-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+        </div>
+        <h2 class="ob-title" id="obTitleA">ようこそ<br>「ふたりの メモ」 へ</h2>
+        <p class="ob-text">息子さん と <strong>よてい</strong> や <strong>やる こと</strong> を つたえあう アプリです。<br><br>はじめに <strong>3つ</strong> だけ じゅんびします。<br>1〜2 ふん で おわります。</p>
+        <div class="ob-actions">
+          <button class="btn" id="obWelcomeNext" type="button">はじめる</button>
+        </div>
+      </div>
+
+      <div class="ob-step" id="obPin">
+        <div class="ob-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="11" width="16" height="10" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+          </svg>
+        </div>
+        <h2 class="ob-title">パスワードを きめます</h2>
+        <p class="ob-text">あなただけが <strong>せってい</strong> を ひらける ように、<br><strong>4けた の すうじ</strong> を きめて ください。<br><br>わすれない ように メモして ね。</p>
+        <div class="ob-form">
+          <p class="pin-label">あたらしい パスワード</p>
+          <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input pin-autonext" id="obPin1" data-next="obPin2" placeholder="●●●●">
+          <p class="pin-label">かくにん の ため もう1かい</p>
+          <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="obPin2" placeholder="●●●●">
+        </div>
+        <p class="ob-error" id="obPinError" hidden></p>
+        <div class="ob-actions">
+          <button class="btn" id="obPinNext" type="button">つぎへ</button>
+        </div>
+      </div>
+
+      <div class="ob-step" id="obPartner">
+        <div class="ob-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="2"/>
+            <path d="M3 7l9 6 9-6"/>
+          </svg>
+        </div>
+        <h2 class="ob-title">息子さんの メール</h2>
+        <p class="ob-text">よてい を いれた とき、<br>息子さん の <strong>Gmail</strong> と <strong>Google カレンダー</strong> に じどう で とどきます。<br><br>息子さんの メール を いれて ください。</p>
+        <div class="ob-form">
+          <input type="email" id="obPartner" placeholder="example@gmail.com" autocomplete="email">
+        </div>
+        <p class="ob-error" id="obPartnerError" hidden></p>
+        <div class="ob-actions">
+          <button class="btn" id="obPartnerNext" type="button">つぎへ</button>
+        </div>
+      </div>
+
+      <div class="ob-step" id="obDone">
+        <div class="ob-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M8 12l3 3 5-6"/>
+          </svg>
+        </div>
+        <h2 class="ob-title">じゅんび OK !</h2>
+        <p class="ob-text">うえの <strong>「よてい」</strong> と かいて ある ところを タップ。<br>さっそく 息子さんに しらせる<br>よてい を いれて みましょう。<br><br>こまった ら、みぎ下 の <strong>「?」</strong> ボタン を タップ で<br>つかいかた を ステップごとに ご あんない します。</p>
+        <div class="ob-actions">
+          <button class="btn" id="obDoneFinish" type="button">つかって みる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- help (always available) -->
+  <button class="help-fab" id="helpBtn" type="button" aria-label="つかいかた を みる">?</button>
+
+  <!-- step-by-step tour -->
+  <div class="tour-overlay" id="tourOverlay" aria-hidden="true"></div>
+  <div class="tour-tooltip" id="tourTooltip" role="dialog" aria-labelledby="tourTitle" aria-hidden="true">
+    <p class="tour-progress" id="tourProgress"></p>
+    <h3 class="tour-title" id="tourTitle"></h3>
+    <p class="tour-text" id="tourText"></p>
+    <div class="tour-actions">
+      <button class="tour-skip" id="tourSkip" type="button">あとで みる</button>
+      <button class="tour-prev" id="tourPrev" type="button">もどる</button>
+      <button class="tour-next" id="tourNext" type="button">つぎへ</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const API = 'https://script.google.com/macros/s/AKfycbyVIl11WE2Ka2oO2KMKwxxMUiFNRCk9WHnqJgxUJB8NaAWE_iiFI1AeEccPSfDmr8eCUg/exec';
+  const BUCKET_ORDER = ['もうすぐ','きょう','あした','これから','いまさっき','すんだ'];
+  const WEEKDAYS = ['にち','げつ','か','すい','もく','きん','ど'];
+
+  // ───────── debug logger ─────────
+  const DEBUG = true;
+  const T0 = performance.now();
+  function _ts() { return ((performance.now() - T0) / 1000).toFixed(2) + 's'; }
+  function log(tag, ...a) { if (DEBUG) console.log('%c[' + tag + '] ' + _ts(), 'color:#0a7', ...a); }
+  function warn(tag, ...a) { console.warn('%c[' + tag + '] ' + _ts(), 'color:#c80', ...a); }
+  function err(tag, ...a) { console.error('%c[' + tag + '] ' + _ts(), 'color:#c00', ...a); }
+  log('boot', 'script start, location=', location.href);
+  window.addEventListener('error', e => err('window.error', e.message, e.filename + ':' + e.lineno));
+  window.addEventListener('unhandledrejection', e => err('unhandledrejection', e.reason));
+
+  let userEmail = null;
+  let isOwner = false;
+  let partnerEmail = '';
+  let pinSet = false;
+  let pinUnlocked = false;     // セッション中だけ有効
+  let pinForRequest = '';       // 設定保存時に送るPIN（メモリのみ）
+
+  let tasks = [];
+  let events = [];
+  let serverNow = new Date();
+  let activeTab = 'events';
+  let editorState = { editingId: null, dateMode: null, customDate: '', hour: null, customTime: '' };
+  let lastEventsHash = '';
+  const pendingUndo = new Map();
+  const inFlightEvents = new Set();
+  let collapsedGroups = new Set(['すんだ']);
+
+  function decodeJwt(token) {
+    const payload = token.split('.')[1];
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(atob(base64).split('').map(c =>
+      '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+    ).join(''));
+    return JSON.parse(json);
+  }
+
+  // ───────── loading ─────────
+  let __activeRequests = 0;
+  function showLoading() {
+    __activeRequests++;
+    const bar = document.getElementById('loadingBar');
+    if (bar) bar.classList.add('show');
+  }
+  function hideLoading() {
+    __activeRequests = Math.max(0, __activeRequests - 1);
+    if (__activeRequests === 0) {
+      const bar = document.getElementById('loadingBar');
+      if (bar) bar.classList.remove('show');
+    }
+  }
+  async function withButton(btn, fn, loadingLabel) {
+    if (!btn) return await fn();
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>' + (loadingLabel || 'しょりちゅう...');
+    try { return await fn(); }
+    finally {
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  }
+
+  // ───────── api ─────────
+  let __reqId = 0;
+  async function api(action, params) {
+    const id = ++__reqId;
+    const merged = Object.assign({ action: action, email: userEmail || '' }, params || {});
+    const safeParams = Object.assign({}, merged);
+    if (safeParams.pin) safeParams.pin = '****';
+    if (safeParams.current) safeParams.current = '****';
+    if (safeParams.next) safeParams.next = '****';
+    log('api>', '#' + id, action, safeParams);
+    const qs = new URLSearchParams(merged);
+    const url = API + '?' + qs.toString();
+    const t0 = performance.now();
+    showLoading();
+    let res;
+    try {
+      res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    } catch (e) {
+      err('api!', '#' + id, action, 'fetch failed', e.message);
+      hideLoading();
+      throw e;
+    }
+    const ms = Math.round(performance.now() - t0);
+    if (!res.ok) {
+      err('api<', '#' + id, action, 'HTTP', res.status, '(' + ms + 'ms)');
+      hideLoading();
+      throw new Error('HTTP ' + res.status);
+    }
+    let data;
+    try {
+      data = await res.json();
+    } catch (e) {
+      err('api<', '#' + id, action, 'JSON parse failed', e.message);
+      hideLoading();
+      throw e;
+    }
+    hideLoading();
+    if (data.error) {
+      warn('api<', '#' + id, action, 'server error:', data.error, '(' + ms + 'ms)');
+      throw new Error(data.error);
+    }
+    log('api<', '#' + id, action, 'ok (' + ms + 'ms)', summarize(data));
+    return data;
+  }
+  function summarize(data) {
+    if (!data) return data;
+    const s = {};
+    if (data.tasks)  s.tasks  = data.tasks.length;
+    if (data.events) s.events = data.events.length;
+    if (data.now)    s.now    = data.now;
+    if ('owner'   in data) s.owner   = data.owner;
+    if ('partner' in data) s.partner = data.partner;
+    if ('isOwner' in data) s.isOwner = data.isOwner;
+    if ('pinSet'  in data) s.pinSet  = data.pinSet;
+    if ('ok'      in data) s.ok      = data.ok;
+    return s;
+  }
+
+  async function call(action, params) {
+    try {
+      const data = await api(action, params);
+      consume(data);
+      return data;
+    } catch (err) {
+      toast(friendlyError(err));
+      throw err;
+    }
+  }
+
+  function consume(data) {
+    if (!data) return;
+    if (data.tasks) {
+      // 楽観更新の保護: pendingUndo に居る行は server を捨ててローカルを残す
+      const oldById = {};
+      tasks.forEach(t => oldById[t.id] = t);
+      tasks = data.tasks.map(s =>
+        pendingUndo.has(s.id) && oldById[s.id]
+          ? Object.assign({}, s, { done: oldById[s.id].done, seen: oldById[s.id].seen })
+          : s
+      );
+      log('state', 'tasks updated:', tasks.length, 'done=', tasks.filter(t=>t.done).length, 'pendingUndo=', pendingUndo.size);
+      renderTasks();
+    }
+    if (data.events) {
+      if (data.now) serverNow = new Date(data.now);
+      const oldById = {};
+      events.forEach(e => oldById[e.id] = e);
+      events = data.events.map(s =>
+        inFlightEvents.has(s.id) && oldById[s.id]
+          ? Object.assign({}, s, { seen: oldById[s.id].seen, done: oldById[s.id].done })
+          : s
+      );
+      const buckets = {};
+      events.forEach(e => buckets[e.bucket] = (buckets[e.bucket] || 0) + 1);
+      log('state', 'events updated:', events.length, 'buckets:', buckets, 'inFlight:', inFlightEvents.size);
+      lastEventsHash = events.map(e => e.id + ':' + e.scheduledAt + ':' + e.bucket + ':' + e.seen + ':' + e.done).join('|');
+      renderEvents();
+      updateBadge();
+    }
+  }
+
+  // ───────── auth ─────────
+  window.onGoogleSignIn = async function (response) {
+    log('auth', 'onGoogleSignIn called, has credential?', !!(response && response.credential));
+    try {
+      const claims = decodeJwt(response.credential);
+      log('auth', 'jwt decoded:', { email: claims.email, name: claims.name, iss: claims.iss, aud: claims.aud });
+      const email = String(claims.email || '').toLowerCase();
+      userEmail = email;
+      log('auth', 'userEmail =', email, '→ calling getConfig');
+      document.getElementById('authLoading').classList.add('show');
+      const cfg = await api('getConfig');
+      document.getElementById('authLoading').classList.remove('show');
+      isOwner = !!cfg.isOwner;
+      partnerEmail = cfg.partner || '';
+      pinSet = !!cfg.pinSet;
+      log('auth', 'config:', { isOwner, partnerEmail, pinSet, owner: cfg.owner });
+      document.getElementById('authError').hidden = true;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appShell').classList.add('ready');
+      document.getElementById('settingsBtn').classList.toggle('show', isOwner);
+      log('auth', 'app shell shown, calling initApp');
+      initApp();
+      const tourSeen = (() => { try { return !!localStorage.getItem('tourSeen_v1'); } catch (_) { return false; } })();
+      if (isOwner && (!pinSet || !partnerEmail)) {
+        log('auth', 'owner first-time setup → starting onboarding');
+        setTimeout(() => startOnboarding(), 350);
+      } else if (!tourSeen) {
+        log('auth', 'first-time user → auto-starting tour');
+        toast('ようこそ ' + (claims.name || '') + ' さん');
+        setTimeout(() => startTour(), 1200);
+      } else {
+        toast('ようこそ ' + (claims.name || '') + ' さん');
+      }
+    } catch (e) {
+      err('auth', 'sign-in failed:', e.message || e);
+      document.getElementById('authLoading').classList.remove('show');
+      userEmail = null;
+      const errEl = document.getElementById('authError');
+      const msg = String((e && e.message) || e);
+      if (msg === 'unauthorized') errEl.textContent = 'このメールでは はいれません';
+      else errEl.textContent = 'ログインに しっぱい: ' + msg;
+      errEl.hidden = false;
+    }
+  };
+
+  // GIS library load watcher
+  let __gisCheck = setInterval(() => {
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      log('gsi', 'Google Identity Services loaded');
+      clearInterval(__gisCheck);
+    }
+  }, 200);
+  setTimeout(() => {
+    if (!window.google || !window.google.accounts) warn('gsi', 'GIS NOT loaded after 5s — script blocked? check network');
+  }, 5000);
+
+  // ───────── tabs ─────────
+  function setTab(name, persist) {
+    activeTab = name;
+    if (persist !== false) try { localStorage.setItem('lastTab', name); } catch (_) {}
+    document.querySelectorAll('.tab').forEach(t => {
+      const on = t.dataset.tab === name;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.getElementById('panelEvents').classList.toggle('active', name === 'events');
+    document.getElementById('panelTasks').classList.toggle('active', name === 'tasks');
+    document.getElementById('panelEvents').hidden = name !== 'events';
+    document.getElementById('panelTasks').hidden  = name !== 'tasks';
+  }
+
+  function updateBadge() {
+    const unseen = events.filter(e => !e.seen && !e.done && e.bucket !== 'すんだ').length;
+    const badge = document.getElementById('tabBadgeEvents');
+    badge.textContent = unseen > 0 ? String(unseen) : '';
+    badge.classList.toggle('show', unseen > 0);
+  }
+
+  // ───────── composer ─────────
+  function getEditor() { return document.getElementById('evText'); }
+  function blurEditorIfActive() { const e = getEditor(); if (document.activeElement === e) e.blur(); }
+
+  function resetEditor() {
+    editorState = { editingId: null, dateMode: null, customDate: '', hour: null, customTime: '' };
+    getEditor().value = '';
+    document.getElementById('evDate').value = '';
+    document.getElementById('evTime').value = '';
+    document.getElementById('customDateWrap').classList.remove('show');
+    document.getElementById('customTimeWrap').classList.remove('show');
+    document.querySelectorAll('#panelEvents .chip').forEach(c => {
+      c.classList.remove('selected'); c.setAttribute('aria-checked', 'false');
+    });
+    document.querySelector('.composer').classList.remove('editing');
+    document.getElementById('evSave').textContent = 'ほぞん する';
+    refreshPreview();
+  }
+
+  function selectDateChip(mode) {
+    editorState.dateMode = mode;
+    if (mode !== 'custom') { editorState.customDate = ''; document.getElementById('customDateWrap').classList.remove('show'); }
+    document.querySelectorAll('#panelEvents [data-date]').forEach(c => {
+      const on = c.dataset.date === mode;
+      c.classList.toggle('selected', on); c.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    document.getElementById('customDateBtn').classList.toggle('selected', mode === 'custom');
+    refreshPreview();
+  }
+
+  function selectHourChip(hour) {
+    editorState.hour = hour; editorState.customTime = '';
+    document.getElementById('customTimeWrap').classList.remove('show');
+    document.getElementById('evTime').value = '';
+    document.querySelectorAll('#panelEvents [data-hour]').forEach(c => {
+      const on = parseInt(c.dataset.hour, 10) === hour;
+      c.classList.toggle('selected', on); c.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    document.getElementById('customTimeBtn').classList.remove('selected');
+    refreshPreview();
+  }
+
+  function selectCustomTime(value) {
+    editorState.customTime = value; editorState.hour = null;
+    document.querySelectorAll('#panelEvents [data-hour]').forEach(c => {
+      c.classList.remove('selected'); c.setAttribute('aria-checked', 'false');
+    });
+    document.getElementById('customTimeBtn').classList.toggle('selected', !!value);
+    refreshPreview();
+  }
+
+  function selectCustomDate(value) {
+    editorState.customDate = value; editorState.dateMode = 'custom';
+    document.querySelectorAll('#panelEvents [data-date]').forEach(c => {
+      c.classList.remove('selected'); c.setAttribute('aria-checked', 'false');
+    });
+    document.getElementById('customDateBtn').classList.toggle('selected', !!value);
+    refreshPreview();
+  }
+
+  function computeScheduledAt() {
+    const now = new Date();
+    let date;
+    if (editorState.dateMode === 'today') date = new Date(now);
+    else if (editorState.dateMode === 'tomorrow') { date = new Date(now); date.setDate(date.getDate() + 1); }
+    else if (editorState.dateMode === 'dayafter') { date = new Date(now); date.setDate(date.getDate() + 2); }
+    else if (editorState.dateMode === 'custom' && editorState.customDate) {
+      const m = editorState.customDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      date = new Date(parseInt(m[1],10), parseInt(m[2],10)-1, parseInt(m[3],10));
+    } else return null;
+
+    if (editorState.customTime) {
+      const m = editorState.customTime.match(/^(\d{2}):(\d{2})$/);
+      if (!m) return null;
+      date.setHours(parseInt(m[1],10), parseInt(m[2],10), 0, 0);
+    } else if (editorState.hour !== null) {
+      date.setHours(editorState.hour, 0, 0, 0);
+    } else return null;
+
+    return date;
+  }
+
+  function refreshPreview() {
+    const text = getEditor().value.trim();
+    const sched = computeScheduledAt();
+    const preview = document.getElementById('evPreview');
+    const saveBtn = document.getElementById('evSave');
+    if (!sched) { preview.textContent = 'ひづけ と じかん を えらんで ください'; preview.classList.add('empty'); saveBtn.disabled = true; return; }
+    if (!text) { preview.textContent = 'やる ことを かいて ください'; preview.classList.add('empty'); saveBtn.disabled = true; return; }
+    preview.classList.remove('empty');
+    preview.innerHTML = formatJP(sched) + ' に <strong>「' + escapeHtml(text) + '」</strong> を むすこさんに おしらせします';
+    saveBtn.disabled = false;
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // やさしい メール 検証 と エラー
+  function validateEmailFriendly(email) {
+    const e = String(email || '').trim();
+    if (!e) return 'メール を いれて ください';
+    if (!e.includes('@')) return '「@」が ぬけて います。「name@gmail.com」 の かたち で いれて ください';
+    const parts = e.split('@');
+    if (parts[0].length === 0) return '「@」の まえに なまえ を いれて ください';
+    if (parts.length > 2) return '「@」が ふたつ あります。1つ だけに して ください';
+    if (!parts[1].includes('.')) return 'さいご に「.com」など が ぬけて います (れい: example@gmail.com)';
+    if (parts[1].endsWith('.')) return '「.com」 や「.jp」 など、さいご の ぶんしょう が たりません';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return 'メール の かたち が ちがいます。れい: example@gmail.com';
+    return null;
+  }
+
+  // やさしい エラー メッセージ
+  function friendlyError(e) {
+    const msg = String((e && e.message) || e || '');
+    if (msg === 'unauthorized') return 'この メール では はいれません';
+    if (msg === 'wrong_pin')    return 'パスワード が ちがいます';
+    if (msg === 'invalid_pin_format') return '4けた の すうじ で いれて ください';
+    if (msg === 'invalid_email') return 'メール の かたち が ちがいます';
+    if (msg === 'owner_only')   return 'おかあさん だけ の そうさ です';
+    if (msg.startsWith('HTTP 5')) return 'サーバー が こんで います。すこし まって もう いちど';
+    if (msg.startsWith('HTTP 4')) return 'おくれませんでした。もう いちど ためして ください';
+    if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network'))
+      return 'インターネット に つながって いますか?';
+    return msg;
+  }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function formatJP(date) {
+    const wk = WEEKDAYS[date.getDay()];
+    return (date.getMonth() + 1) + '月' + date.getDate() + '日(' + wk + ') ' + date.getHours() + ':' + pad2(date.getMinutes());
+  }
+
+  // ───────── events render ─────────
+  function renderEvents() {
+    const container = document.getElementById('evGroups');
+    const empty = document.getElementById('evEmpty');
+    container.innerHTML = '';
+    if (events.length === 0) { empty.style.display = 'block'; return; }
+    empty.style.display = 'none';
+
+    const grouped = {};
+    BUCKET_ORDER.forEach(b => grouped[b] = []);
+    events.forEach(ev => {
+      const b = grouped[ev.bucket] ? ev.bucket : 'これから';
+      grouped[b].push(ev);
+    });
+
+    BUCKET_ORDER.forEach(bucket => {
+      const items = grouped[bucket];
+      if (items.length === 0) return;
+      items.sort((a, b) => {
+        const ta = a.scheduledAt ? new Date(a.scheduledAt).getTime() : 0;
+        const tb = b.scheduledAt ? new Date(b.scheduledAt).getTime() : 0;
+        return ta - tb;
+      });
+
+      const groupEl = document.createElement('div');
+      groupEl.className = 'event-group' + (bucket === 'もうすぐ' ? ' soon' : '');
+      if (collapsedGroups.has(bucket)) groupEl.classList.add('collapsed');
+
+      const header = document.createElement('div');
+      header.className = 'event-group-header';
+      const title = document.createElement('div');
+      title.className = 'event-group-title';
+      title.textContent = bucket + ' (' + items.length + ')';
+      header.appendChild(title);
+      if (bucket === 'すんだ' || bucket === 'いまさっき') {
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'event-group-toggle';
+        toggleBtn.textContent = collapsedGroups.has(bucket) ? 'ひらく' : 'たたむ';
+        toggleBtn.addEventListener('click', () => {
+          if (collapsedGroups.has(bucket)) collapsedGroups.delete(bucket);
+          else collapsedGroups.add(bucket);
+          renderEvents();
+        });
+        header.appendChild(toggleBtn);
+      }
+      groupEl.appendChild(header);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'event-group-list';
+      items.forEach(ev => listEl.appendChild(makeEventCard(ev)));
+      groupEl.appendChild(listEl);
+      container.appendChild(groupEl);
+    });
+  }
+
+  function makeEventCard(ev) {
+    const card = document.createElement('div');
+    card.className = 'event-card';
+    if (!ev.seen && !ev.done) card.classList.add('unseen');
+    if (ev.done) card.classList.add('done');
+    if (ev.bucket === 'すんだ' || ev.bucket === 'いまさっき') card.classList.add('passed');
+
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'event-check';
+    check.setAttribute('aria-label', ev.done ? 'チェックをはずす' : 'やったに する');
+    check.setAttribute('aria-pressed', ev.done ? 'true' : 'false');
+    check.addEventListener('click', () => toggleEventDone(ev));
+    card.appendChild(check);
+
+    const body = document.createElement('div');
+    body.className = 'event-body';
+
+    const time = document.createElement('div');
+    time.className = 'event-time';
+    time.textContent = ev.scheduledLabel || '';
+    body.appendChild(time);
+
+    const text = document.createElement('div');
+    text.className = 'event-text';
+    text.textContent = ev.text;
+    body.appendChild(text);
+
+    if (ev.notifyStatus === 'sent' || ev.notifyStatus === 'calendar_sent' || ev.notifyStatus === 'calendar_updated' || ev.notifyStatus === 'calendar_cancelled') {
+      const ok = document.createElement('div');
+      ok.className = 'event-notify-ok';
+      ok.textContent = ev.notifyStatus === 'calendar_sent' ? '✓ 息子さん に カレンダー で とどきました'
+                     : ev.notifyStatus === 'calendar_updated' ? '✓ 息子さん の カレンダー も かえました'
+                     : ev.notifyStatus === 'calendar_cancelled' ? '✓ 息子さん に とりけし を つたえました'
+                     : '✓ 息子さん に メール を おくりました';
+      body.appendChild(ok);
+    } else if (ev.notifyStatus === 'failed' || ev.notifyStatus === 'quota_exceeded') {
+      const warn = document.createElement('div');
+      warn.className = 'event-notify-warning';
+      const txt = ev.notifyStatus === 'quota_exceeded' ? 'きょう おくれる メール の かず に なりました' : 'メール が おくれません でした';
+      warn.textContent = txt;
+      body.appendChild(warn);
+      if (isOwner) {
+        const retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'btn-link'; retry.style.cssText = 'color: var(--primary); padding: 4px 8px; font-size: 13px; text-decoration: underline; background: transparent; border: none; cursor: pointer; margin-top: 4px;';
+        retry.textContent = 'もう いちど おくる';
+        retry.addEventListener('click', async () => {
+          await call('eventEdit', { id: ev.id, text: ev.text, scheduledAt: ev.scheduledAt });
+          toast('もう いちど おくりました');
+        });
+        body.appendChild(retry);
+      }
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'event-actions';
+    if (!ev.seen && !ev.done) {
+      const ackBtn = document.createElement('button');
+      ackBtn.type = 'button'; ackBtn.className = 'btn-link'; ackBtn.textContent = 'みた';
+      ackBtn.addEventListener('click', () => ackEvent(ev));
+      actions.appendChild(ackBtn);
+    }
+    // 編集・削除は オーナー (作成者) のみ。受信側は誤操作防止で非表示
+    if (isOwner) {
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button'; editBtn.className = 'btn-link'; editBtn.textContent = 'なおす';
+      editBtn.addEventListener('click', () => beginEdit(ev));
+      actions.appendChild(editBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button'; delBtn.className = 'btn-link danger'; delBtn.textContent = 'けす';
+      delBtn.addEventListener('click', () => confirmDelete(ev));
+      actions.appendChild(delBtn);
+    }
+
+    body.appendChild(actions);
+    card.appendChild(body);
+    return card;
+  }
+
+  function ackEvent(ev) {
+    ev.seen = true;
+    inFlightEvents.add(ev.id);
+    renderEvents(); updateBadge();
+    call('eventAck', { id: ev.id }).catch(() => {}).finally(() => inFlightEvents.delete(ev.id));
+  }
+
+  function toggleEventDone(ev) {
+    const newDone = !ev.done;
+    ev.done = newDone;
+    inFlightEvents.add(ev.id);
+    renderEvents(); updateBadge();
+    call('eventDone', { id: ev.id, done: newDone }).catch(() => {}).finally(() => inFlightEvents.delete(ev.id));
+  }
+
+  function beginEdit(ev) {
+    if (editorState.editingId && editorState.editingId !== ev.id) {
+      showSheet('まえの なおしを すてて、こちらを なおしますか？', 'はい', 'やめる', () => _doBeginEdit(ev));
+      return;
+    }
+    _doBeginEdit(ev);
+  }
+
+  function _doBeginEdit(ev) {
+    setTab('events');
+    resetEditor();
+    editorState.editingId = ev.id;
+    document.querySelector('.composer').classList.add('editing');
+    document.getElementById('evSave').textContent = 'なおして ほぞん';
+    getEditor().value = ev.text;
+    const sched = ev.scheduledAt ? new Date(ev.scheduledAt) : null;
+    if (sched) {
+      const today = new Date();
+      const tomorrow = new Date(today.getTime() + 86400 * 1000);
+      const dayafter = new Date(today.getTime() + 2 * 86400 * 1000);
+      const ymd = d => d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate());
+      if (ymd(sched) === ymd(today)) selectDateChip('today');
+      else if (ymd(sched) === ymd(tomorrow)) selectDateChip('tomorrow');
+      else if (ymd(sched) === ymd(dayafter)) selectDateChip('dayafter');
+      else {
+        document.getElementById('customDateWrap').classList.add('show');
+        document.getElementById('evDate').value = ymd(sched);
+        selectCustomDate(ymd(sched));
+      }
+      const hour = sched.getHours();
+      const minute = sched.getMinutes();
+      const presetHours = [6,8,10,12,14,16,18,20];
+      if (minute === 0 && presetHours.indexOf(hour) >= 0) selectHourChip(hour);
+      else {
+        document.getElementById('customTimeWrap').classList.add('show');
+        const t = pad2(hour) + ':' + pad2(minute);
+        document.getElementById('evTime').value = t;
+        selectCustomTime(t);
+      }
+    }
+    refreshPreview();
+    getEditor().focus();
+    getEditor().scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function confirmDelete(ev) {
+    const html = '<strong>「' + escapeHtml(ev.text) + '」</strong> の よてい を けします。むすこさんに とりけしの おしらせも いきます。よろしいですか？';
+    showSheet(html, 'けす', 'やめる', async () => {
+      try { await call('eventDelete', { id: ev.id }); toast('けしました'); } catch (_) {}
+    });
+  }
+
+  // ───────── tasks render ─────────
+  function renderTasks() {
+    const list = document.getElementById('list'); const empty = document.getElementById('empty');
+    list.innerHTML = '';
+    if (tasks.length === 0) empty.style.display = 'block';
+    else { empty.style.display = 'none'; tasks.forEach(t => list.appendChild(makeTaskLi(t))); }
+    const total = tasks.length, doneCount = tasks.filter(t => t.done).length, remaining = total - doneCount;
+    const countEl = document.getElementById('count');
+    if (total === 0) countEl.textContent = 'あたらしく かいてみよう';
+    else if (remaining === 0) countEl.textContent = 'ぜんぶ おわりました';
+    else countEl.textContent = 'のこり ' + remaining + ' / ぜんぶで ' + total;
+    document.getElementById('seen').classList.toggle('show', tasks.some(t => t.done && !t.seen));
+  }
+
+  function makeTaskLi(t) {
+    const li = document.createElement('li');
+    if (t.done) li.classList.add('done');
+    const check = document.createElement('button');
+    check.type = 'button'; check.className = 'check';
+    check.setAttribute('aria-label', t.done ? 'チェックをはずす' : 'チェックする');
+    check.setAttribute('aria-pressed', t.done ? 'true' : 'false');
+    check.addEventListener('click', () => toggleTask(t));
+    const text = document.createElement('span');
+    text.className = 'text'; text.textContent = t.text;
+    li.appendChild(check); li.appendChild(text);
+    if (t.done && t.seen) {
+      const badge = document.createElement('span');
+      badge.className = 'seen-badge'; badge.textContent = 'みたよ';
+      li.appendChild(badge);
+    }
+    return li;
+  }
+
+  function toggleTask(t) {
+    const newDone = !t.done; t.done = newDone;
+    if (newDone) t.seen = false;
+    renderTasks();
+    if (newDone) {
+      toast('チェックしました 3びょうで かくてい');
+      const timer = setTimeout(() => { pendingUndo.delete(t.id); call('toggle', { id: t.id, done: true }); }, 3000);
+      pendingUndo.set(t.id, timer);
+    } else {
+      if (pendingUndo.has(t.id)) { clearTimeout(pendingUndo.get(t.id)); pendingUndo.delete(t.id); toast('とりけしました'); return; }
+      call('toggle', { id: t.id, done: false });
+    }
+  }
+
+  // ───────── toast & sheets ─────────
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  let sheetLastFocus = null;
+  function showSheet(html, okLabel, cancelLabel, onOk, onCancel) {
+    const sheet = document.getElementById('sheet');
+    document.getElementById('sheetText').innerHTML = html;
+    const okBtn = document.getElementById('sheetOk');
+    const cancelBtn = document.getElementById('sheetCancel');
+    okBtn.textContent = okLabel || 'はい';
+    cancelBtn.textContent = cancelLabel || 'なおす';
+    sheet.classList.add('show'); sheet.setAttribute('aria-hidden', 'false');
+    sheetLastFocus = document.activeElement;
+    setTimeout(() => okBtn.focus(), 60);
+    const cleanup = () => {
+      sheet.classList.remove('show'); sheet.setAttribute('aria-hidden', 'true');
+      okBtn.removeEventListener('click', okHandler);
+      cancelBtn.removeEventListener('click', cancelHandler);
+      sheet.removeEventListener('keydown', trapKey);
+      if (sheetLastFocus && sheetLastFocus.focus) try { sheetLastFocus.focus(); } catch (_) {}
+    };
+    const okHandler = () => { cleanup(); if (onOk) onOk(); };
+    const cancelHandler = () => { cleanup(); if (onCancel) onCancel(); };
+    const trapKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); cancelHandler(); return; }
+      if (e.key !== 'Tab') return;
+      const targets = [cancelBtn, okBtn];
+      const i = targets.indexOf(document.activeElement);
+      e.preventDefault();
+      const next = (i + (e.shiftKey ? -1 : 1) + targets.length) % targets.length;
+      targets[next === -1 ? 0 : next].focus();
+    };
+    okBtn.addEventListener('click', okHandler);
+    cancelBtn.addEventListener('click', cancelHandler);
+    sheet.addEventListener('keydown', trapKey);
+  }
+
+  // ───────── settings sheet ─────────
+  function setSettingsView(name) {
+    ['viewFirstPin','viewPinLock','viewSettings','viewChangePin'].forEach(id => {
+      document.getElementById(id).classList.toggle('show', id === name);
+    });
+  }
+  function openSettingsSheet() {
+    const s = document.getElementById('settingsSheet');
+    s.classList.add('show'); s.setAttribute('aria-hidden', 'false');
+  }
+  function closeSettingsSheet() {
+    const s = document.getElementById('settingsSheet');
+    s.classList.remove('show'); s.setAttribute('aria-hidden', 'true');
+    // clear sensitive
+    document.getElementById('pinNew1').value = '';
+    document.getElementById('pinNew2').value = '';
+    document.getElementById('pinUnlock').value = '';
+    document.getElementById('pinChange1').value = '';
+    document.getElementById('pinChange2').value = '';
+    ['firstPinError','pinLockError','partnerError','changePinError'].forEach(id => {
+      const el = document.getElementById(id); el.hidden = true; el.textContent = '';
+    });
+  }
+
+  function openSettings() {
+    log('ui', 'openSettings: isOwner=', isOwner, 'pinSet=', pinSet, 'pinUnlocked=', pinUnlocked);
+    if (!isOwner) return;
+    if (!pinSet) {
+      setSettingsView('viewFirstPin');
+    } else if (!pinUnlocked) {
+      setSettingsView('viewPinLock');
+      setTimeout(() => document.getElementById('pinUnlock').focus(), 80);
+    } else {
+      refreshSettingsView();
+      setSettingsView('viewSettings');
+    }
+    openSettingsSheet();
+  }
+
+  function refreshSettingsView() {
+    document.getElementById('ownerCurrent').textContent = userEmail || '—';
+    document.getElementById('ownerCurrent').classList.toggle('empty', !userEmail);
+    document.getElementById('partnerCurrent').textContent = partnerEmail || 'まだ いれて いません';
+    document.getElementById('partnerCurrent').classList.toggle('empty', !partnerEmail);
+    document.getElementById('ownerInput').value = userEmail || '';
+    document.getElementById('partnerInput').value = partnerEmail || '';
+    setFieldEdit('owner', false);
+    setFieldEdit('partner', false);
+    ['ownerError','partnerError'].forEach(id => { const e = document.getElementById(id); e.hidden = true; e.textContent = ''; });
+  }
+
+  function setFieldEdit(name, edit) {
+    document.getElementById(name + 'Display').style.display = edit ? 'none' : 'flex';
+    document.getElementById(name + 'Edit').classList.toggle('show', edit);
+    if (edit) setTimeout(() => document.getElementById(name === 'owner' ? 'ownerInput' : 'partnerInput').focus(), 80);
+  }
+
+  async function handleFirstPinSave() {
+    const a = document.getElementById('pinNew1').value;
+    const b = document.getElementById('pinNew2').value;
+    const errEl = document.getElementById('firstPinError');
+    const btn = document.getElementById('firstPinSave');
+    if (!/^\d{4}$/.test(a)) { errEl.textContent = '4けたの すうじを いれて ください'; errEl.hidden = false; return; }
+    if (a !== b) { errEl.textContent = 'おなじ パスワード を 2かい いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        await api('setPin', { current: '', next: a });
+        pinSet = true; pinUnlocked = true; pinForRequest = a;
+        errEl.hidden = true;
+        document.getElementById('partnerInput').value = partnerEmail || '';
+        setSettingsView('viewSettings');
+        toast('パスワードを ほぞん しました');
+      } catch (e) {
+        errEl.textContent = 'ほぞんに しっぱい: ' + (e.message || e); errEl.hidden = false;
+      }
+    }, 'ほぞんちゅう');
+  }
+
+  async function handlePinUnlock() {
+    const pin = document.getElementById('pinUnlock').value;
+    const errEl = document.getElementById('pinLockError');
+    const btn = document.getElementById('pinLockOk');
+    if (!/^\d{4}$/.test(pin)) { errEl.textContent = '4けたの すうじを いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        const res = await api('verifyPin', { pin: pin });
+        if (!res.ok) { errEl.textContent = 'パスワードが ちがいます'; errEl.hidden = false; return; }
+        pinUnlocked = true; pinForRequest = pin;
+        errEl.hidden = true;
+        document.getElementById('partnerInput').value = partnerEmail || '';
+        setSettingsView('viewSettings');
+      } catch (e) {
+        errEl.textContent = 'エラー: ' + (e.message || e); errEl.hidden = false;
+      }
+    }, 'たしかめちゅう');
+  }
+
+  async function handleSavePartner() {
+    const email = document.getElementById('partnerInput').value.trim();
+    const errEl = document.getElementById('partnerError');
+    const btn = document.getElementById('savePartnerBtn');
+    const vErr = validateEmailFriendly(email);
+    if (vErr) { errEl.textContent = vErr; errEl.hidden = false; return; }
+    if (email.toLowerCase() === (userEmail || '').toLowerCase()) {
+      errEl.textContent = 'おかあさん と おなじ メール は つかえません'; errEl.hidden = false; return;
+    }
+    await withButton(btn, async () => {
+      try {
+        await api('setPartner', { partner: email, pin: pinForRequest });
+        partnerEmail = email; errEl.hidden = true;
+        toast('息子さんの メールを ほぞん しました');
+        refreshSettingsView();
+      } catch (e) {
+        const msg = String(e.message || e);
+        errEl.textContent = msg === 'wrong_pin' ? 'パスワード が ちがいます。もういちど ひらいて ください' : friendlyError(e);
+        errEl.hidden = false;
+        if (msg === 'wrong_pin') { pinUnlocked = false; pinForRequest = ''; }
+      }
+    }, 'ほぞんちゅう');
+  }
+
+  async function handleSaveOwner() {
+    const newEmail = document.getElementById('ownerInput').value.trim();
+    const errEl = document.getElementById('ownerError');
+    const vErr = validateEmailFriendly(newEmail);
+    if (vErr) { errEl.textContent = vErr; errEl.hidden = false; return; }
+    if (newEmail.toLowerCase() === (userEmail || '').toLowerCase()) {
+      errEl.textContent = 'いま と おなじ メール です'; errEl.hidden = false; return;
+    }
+    if (newEmail.toLowerCase() === (partnerEmail || '').toLowerCase()) {
+      errEl.textContent = '息子さん と おなじ メール は つかえません'; errEl.hidden = false; return;
+    }
+    closeSettingsSheet();
+    showSheet(
+      '<strong>おかあさん の メール を かえます。</strong><br><br>' +
+      'あたらしい メール:<br><strong>' + escapeHtml(newEmail) + '</strong><br><br>' +
+      'ほぞん した あと、いちど ログアウト して、<br>' +
+      'あたらしい メール で ログイン し なおします。<br><br>' +
+      'もし まちがえた ばあい は、<br>' +
+      'スプレッドシート の「settings」シート で<br>「ownerEmail」の ぎょう を なおせます。',
+      'はい かえる', 'やめる',
+      async () => {
+        try {
+          await api('setOwner', { owner: newEmail, pin: pinForRequest });
+          toast('かえました。あたらしい メール で ログイン し なおして ください');
+          setTimeout(() => signOut(), 2200);
+        } catch (e) {
+          openSettings();
+          setFieldEdit('owner', true);
+          errEl.textContent = friendlyError(e);
+          errEl.hidden = false;
+          if (String(e.message || e) === 'wrong_pin') { pinUnlocked = false; pinForRequest = ''; }
+        }
+      },
+      () => { openSettings(); setFieldEdit('owner', true); }
+    );
+  }
+
+  function signOut() {
+    log('auth', 'signing out');
+    try {
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        window.google.accounts.id.disableAutoSelect();
+      }
+    } catch (_) {}
+    userEmail = null; isOwner = false; partnerEmail = '';
+    pinSet = false; pinUnlocked = false; pinForRequest = '';
+    location.reload();
+  }
+
+  async function handleChangePinSave() {
+    const a = document.getElementById('pinChange1').value;
+    const b = document.getElementById('pinChange2').value;
+    const errEl = document.getElementById('changePinError');
+    const btn = document.getElementById('changePinSave');
+    if (!/^\d{4}$/.test(a)) { errEl.textContent = '4けたの すうじを いれて ください'; errEl.hidden = false; return; }
+    if (a !== b) { errEl.textContent = 'おなじ パスワード を 2かい いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        await api('setPin', { current: pinForRequest, next: a });
+        pinForRequest = a;
+        errEl.hidden = true; toast('パスワードを かえました');
+        setSettingsView('viewSettings');
+      } catch (e) {
+        errEl.textContent = 'しっぱい: ' + (e.message || e); errEl.hidden = false;
+      }
+    }, 'ほぞんちゅう');
+  }
+
+  // ───────── onboarding ─────────
+  const OB_STEPS = ['Welcome', 'Pin', 'Partner', 'Done'];
+  let obIdx = 0;
+
+  function renderObProgress() {
+    const wrap = document.getElementById('obProgress');
+    wrap.innerHTML = '';
+    OB_STEPS.forEach((_, i) => {
+      const dot = document.createElement('div');
+      dot.className = 'ob-dot' + (i === obIdx ? ' active' : (i < obIdx ? ' done' : ''));
+      wrap.appendChild(dot);
+    });
+  }
+  function showObStep(i) {
+    obIdx = i;
+    OB_STEPS.forEach((name, j) => {
+      document.getElementById('ob' + name).classList.toggle('show', i === j);
+    });
+    renderObProgress();
+    log('ob', 'step', i, OB_STEPS[i]);
+  }
+  function startOnboarding() {
+    log('ob', 'start');
+    document.getElementById('onboardingModal').classList.add('show');
+    document.getElementById('onboardingModal').setAttribute('aria-hidden', 'false');
+    showObStep(0);
+  }
+  function endOnboarding() {
+    log('ob', 'end');
+    document.getElementById('onboardingModal').classList.remove('show');
+    document.getElementById('onboardingModal').setAttribute('aria-hidden', 'true');
+    toast('じゅんびが できました');
+    // 設定後すぐに ツアーで 画面の つかいかたを 案内
+    const tourSeen = (() => { try { return !!localStorage.getItem('tourSeen_v1'); } catch (_) { return false; } })();
+    if (!tourSeen) setTimeout(() => startTour(), 600);
+  }
+
+  async function obSavePin() {
+    const a = document.getElementById('obPin1').value;
+    const b = document.getElementById('obPin2').value;
+    const errEl = document.getElementById('obPinError');
+    const btn = document.getElementById('obPinNext');
+    if (!/^\d{4}$/.test(a)) { errEl.textContent = '4けた の すうじ を いれて ください'; errEl.hidden = false; return; }
+    if (a !== b) { errEl.textContent = 'おなじ パスワード を 2かい いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        await api('setPin', { current: '', next: a });
+        pinSet = true; pinUnlocked = true; pinForRequest = a;
+        errEl.hidden = true;
+        showObStep(2);
+        setTimeout(() => document.getElementById('obPartner').focus(), 100);
+      } catch (e) {
+        errEl.textContent = 'ほぞんに しっぱい: ' + (e.message || e);
+        errEl.hidden = false;
+      }
+    }, 'ほぞん ちゅう');
+  }
+
+  async function obSavePartner() {
+    const email = document.getElementById('obPartner').value.trim();
+    const errEl = document.getElementById('obPartnerError');
+    const btn = document.getElementById('obPartnerNext');
+    if (!email) { errEl.textContent = 'メール を いれて ください'; errEl.hidden = false; return; }
+    const vErr = validateEmailFriendly(email);
+    if (vErr) { errEl.textContent = vErr; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        await api('setPartner', { partner: email, pin: pinForRequest });
+        partnerEmail = email;
+        errEl.hidden = true;
+        showObStep(3);
+      } catch (e) {
+        errEl.textContent = 'ほぞんに しっぱい: ' + (e.message || e);
+        errEl.hidden = false;
+      }
+    }, 'ほぞん ちゅう');
+  }
+
+  // ───────── interactive tour ─────────
+  let tourActive = false;
+  let tourIdx = 0;
+  let tourSteps = [];
+
+  function buildTourSteps() {
+    const common = [
+      {
+        selector: '.app-header, .tabs',
+        title: 'ようこそ ふたりの メモ へ',
+        text: 'うえ の <strong>「よてい」</strong> と <strong>「リスト」</strong> を タップ で きりかえ ます。<br><br>「よてい」 は <strong>じかん が ある</strong> よてい (病院、買い物 など)。<br>「リスト」 は <strong>じかん が ない</strong> やる こと の メモ です。',
+        preTab: 'events',
+      },
+    ];
+    if (isOwner) {
+      return common.concat([
+        {
+          selector: '#evText',
+          title: 'まず なに を する か かく',
+          text: 'この しろい わく に、する こと を かきます。<br>たとえば「びょういん」 「ぎゅうにゅう を かう」 など。',
+          preTab: 'events',
+          noFocus: true,
+        },
+        {
+          selector: '#panelEvents .composer-row:nth-child(2) .chip-row',
+          title: 'いつ を えらぶ',
+          text: '「きょう」 「あした」 「あさって」 の どれか を タップ。<br>3にち より さき の ばあい は <strong>「べつのひ」</strong> を タップ で えらべます。',
+          preTab: 'events',
+        },
+        {
+          selector: '#panelEvents .composer-row:nth-child(3) .chip-row',
+          title: 'なんじ を えらぶ',
+          text: '<strong>6時 〜 20時</strong> まで 2じかん おき の ボタン が あります。<br>べつ の じかん は <strong>「べつのじかん」</strong> を タップ。',
+          preTab: 'events',
+        },
+        {
+          selector: '#evPreview',
+          title: 'かくにん の ことば',
+          text: 'ここに <strong>「○月○日 ○時 に ○○ を おくります」</strong> と でます。<br>まちがい が ない か たしかめ ましょう。',
+          preTab: 'events',
+        },
+        {
+          selector: '#evSave',
+          title: 'ほぞん して おくる',
+          text: 'タップ すると もう いちど かくにん が でて、<br>「はい」 で 息子さん の <strong>Gmail</strong> と <strong>Google カレンダー</strong> に じどう で とどきます。',
+          preTab: 'events',
+        },
+        {
+          selector: '#settingsBtn',
+          title: 'せってい は はぐるま から',
+          text: '右上 の はぐるま で <strong>パスワード</strong> や <strong>息子さん の メール</strong> を かえられます。',
+        },
+        {
+          title: 'これ で じゅんび OK',
+          text: 'こまった とき は いつ でも、<br>みぎ下 の <strong>「?」</strong> ボタン を タップ で<br>この あんない を もう いちど みられます。',
+        },
+      ]);
+    } else {
+      return common.concat([
+        {
+          selector: '#evGroups, #evEmpty',
+          title: 'おかあさん から の よてい',
+          text: 'お母さん が おくった よてい が ここに ならびます。<br><strong>あかい バー</strong> が ついて いる の は <strong>まだ みて いない</strong> しるし です。',
+          preTab: 'events',
+        },
+        {
+          selector: '.event-actions, .event-card',
+          title: '「みた」 を おくる',
+          text: '中身 を よんだら <strong>「みた」</strong> を タップ。<br>お母さん の がめん に「みた」 と でて あんしん します。',
+          preTab: 'events',
+        },
+        {
+          selector: '.event-check, .event-card',
+          title: 'おわったら チェック',
+          text: '実際 に やった あと は ひだり の <strong>まる</strong> を タップ で チェック。',
+          preTab: 'events',
+        },
+        {
+          selector: '.tabs',
+          title: 'リスト も みて みよう',
+          text: 'うえ の <strong>「リスト」</strong> タブ で、お母さん の メモ も みられます。',
+        },
+        {
+          title: 'これ で じゅんび OK',
+          text: 'こまった とき は いつ でも、<br>みぎ下 の <strong>「?」</strong> ボタン を タップ で<br>この あんない を もう いちど みられます。',
+        },
+      ]);
+    }
+  }
+
+  function startTour(opts) {
+    tourSteps = buildTourSteps();
+    tourIdx = 0;
+    tourActive = true;
+    document.body.classList.add('tour-on');
+    document.getElementById('tourOverlay').classList.add('show');
+    document.getElementById('tourTooltip').classList.add('show');
+    document.getElementById('tourTooltip').setAttribute('aria-hidden', 'false');
+    showTourStep(0);
+    log('tour', 'start, steps=', tourSteps.length, 'isOwner=', isOwner);
+  }
+
+  function showTourStep(idx) {
+    if (idx < 0 || idx >= tourSteps.length) { endTour(); return; }
+    tourIdx = idx;
+    const step = tourSteps[idx];
+    log('tour', 'step', idx + 1, '/', tourSteps.length, step.title);
+
+    // クリーンアップ
+    document.querySelectorAll('.tour-highlight').forEach(el => el.classList.remove('tour-highlight'));
+
+    // タブ切替が必要なら 先に
+    if (step.preTab && activeTab !== step.preTab) setTab(step.preTab);
+
+    // ハイライト (タブ切替の レンダー待ち)
+    setTimeout(() => {
+      if (step.selector) {
+        const target = document.querySelector(step.selector);
+        if (target) {
+          target.classList.add('tour-highlight');
+          if (!step.noFocus) {
+            try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+          }
+        } else {
+          log('tour', 'selector not found:', step.selector);
+        }
+      }
+    }, step.preTab ? 80 : 0);
+
+    document.getElementById('tourTitle').textContent = step.title;
+    document.getElementById('tourText').innerHTML = step.text;
+    document.getElementById('tourProgress').textContent = (idx + 1) + ' / ' + tourSteps.length;
+
+    document.getElementById('tourPrev').disabled = (idx === 0);
+    const nextBtn = document.getElementById('tourNext');
+    nextBtn.textContent = (idx === tourSteps.length - 1) ? 'おわる' : 'つぎへ';
+  }
+
+  function endTour() {
+    tourActive = false;
+    document.body.classList.remove('tour-on');
+    document.getElementById('tourOverlay').classList.remove('show');
+    document.getElementById('tourTooltip').classList.remove('show');
+    document.getElementById('tourTooltip').setAttribute('aria-hidden', 'true');
+    document.querySelectorAll('.tour-highlight').forEach(el => el.classList.remove('tour-highlight'));
+    try { localStorage.setItem('tourSeen_v1', '1'); } catch (_) {}
+    log('tour', 'end');
+  }
+
+  // ───────── add / save event ─────────
+  function addFromInput() {
+    const input = document.getElementById('input');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = ''; input.focus();
+    const btn = document.getElementById('add');
+    withButton(btn, () => call('add', { text: text }), '＋');
+  }
+
+  function saveEvent() {
+    const text = getEditor().value.trim();
+    const sched = computeScheduledAt();
+    if (!text || !sched) return;
+    const html = formatJP(sched) + ' に <strong>「' + escapeHtml(text) + '」</strong> を むすこさんに おしらせします。よろしいですか？';
+    const editingId = editorState.editingId;
+    const saveBtn = document.getElementById('evSave');
+    showSheet(html, 'はい', 'なおす', async () => {
+      await withButton(saveBtn, async () => {
+        try {
+          if (editingId) { await call('eventEdit', { id: editingId, text: text, scheduledAt: sched.toISOString() }); toast('へんこう しました'); }
+          else { await call('eventAdd', { text: text, scheduledAt: sched.toISOString() }); toast('ほぞん しました'); }
+          resetEditor();
+        } catch (_) {}
+      }, 'おくっています');
+    });
+  }
+
+  // ───────── refresh ─────────
+  async function pollAll() {
+    try { await Promise.all([api('list'), api('eventList')].map(p => p.then(consume))); } catch (_) {}
+  }
+
+  // ───────── init ─────────
+  let initialized = false;
+  function initApp() {
+    if (initialized) { log('init', 'initApp called twice — skipping'); return; }
+    initialized = true;
+    log('init', 'initApp running');
+
+    const saved = (() => { try { return localStorage.getItem('lastTab'); } catch (_) { return null; } })();
+    setTab(saved === 'tasks' ? 'tasks' : 'events', false);
+
+    const tabEls = Array.from(document.querySelectorAll('.tab'));
+    function syncTabIndex() { tabEls.forEach(t => t.tabIndex = t.dataset.tab === activeTab ? 0 : -1); }
+    syncTabIndex();
+    tabEls.forEach((t, i) => {
+      t.addEventListener('click', () => { setTab(t.dataset.tab); syncTabIndex(); });
+      t.addEventListener('keydown', (e) => {
+        if (['ArrowLeft','ArrowRight','Home','End'].indexOf(e.key) < 0) return;
+        e.preventDefault();
+        let next = i;
+        if (e.key === 'ArrowLeft')  next = (i - 1 + tabEls.length) % tabEls.length;
+        if (e.key === 'ArrowRight') next = (i + 1) % tabEls.length;
+        if (e.key === 'Home') next = 0;
+        if (e.key === 'End')  next = tabEls.length - 1;
+        setTab(tabEls[next].dataset.tab); syncTabIndex(); tabEls[next].focus();
+      });
+    });
+
+    document.querySelectorAll('#panelEvents [data-date]').forEach(c => {
+      c.addEventListener('click', () => { blurEditorIfActive(); selectDateChip(c.dataset.date); });
+    });
+    document.querySelectorAll('#panelEvents [data-hour]').forEach(c => {
+      c.addEventListener('click', () => { blurEditorIfActive(); selectHourChip(parseInt(c.dataset.hour, 10)); });
+    });
+    document.getElementById('customDateBtn').addEventListener('click', () => {
+      blurEditorIfActive();
+      const wrap = document.getElementById('customDateWrap');
+      wrap.classList.toggle('show');
+      if (wrap.classList.contains('show')) document.getElementById('evDate').focus();
+    });
+    document.getElementById('customTimeBtn').addEventListener('click', () => {
+      blurEditorIfActive();
+      const wrap = document.getElementById('customTimeWrap');
+      wrap.classList.toggle('show');
+      if (wrap.classList.contains('show')) document.getElementById('evTime').focus();
+    });
+    document.getElementById('evDate').addEventListener('change', e => selectCustomDate(e.target.value));
+    document.getElementById('evTime').addEventListener('change', e => selectCustomTime(e.target.value));
+    getEditor().addEventListener('input', refreshPreview);
+    document.getElementById('evSave').addEventListener('click', saveEvent);
+
+    // tasks
+    document.getElementById('add').addEventListener('click', addFromInput);
+    document.getElementById('input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); addFromInput(); }
+    });
+    document.getElementById('seen').addEventListener('click', async (e) => {
+      await withButton(e.currentTarget, async () => {
+        await call('seen'); toast('みたよ を おくりました');
+      }, 'おくっています');
+    });
+    document.getElementById('clearDone').addEventListener('click', () => {
+      const doneIds = tasks.filter(t => t.done).map(t => t.id);
+      log('clearDone', 'click', { tasksLen: tasks.length, doneCount: doneIds.length, pendingUndo: pendingUndo.size, activeTab });
+      if (doneIds.length === 0) { toast('けすものが ありません'); return; }
+      showSheet('おわった タスクを ぜんぶ けしますか？', 'けす', 'やめる', async () => {
+        log('clearDone', 'confirmed → flushing pendingUndo and calling clearDone');
+        // pendingUndo の timer をフラッシュ（server へ done=true を確定させてから clearDone）
+        for (const [id, timer] of pendingUndo) {
+          clearTimeout(timer);
+          try { await api('toggle', { id: id, done: true }); } catch (_) {}
+        }
+        pendingUndo.clear();
+        try {
+          await call('clearDone');
+          log('clearDone', 'success');
+          toast('けしました');
+        } catch (e) {
+          err('clearDone', 'failed:', e.message || e);
+        }
+      });
+    });
+
+    // settings
+    document.getElementById('settingsBtn').addEventListener('click', openSettings);
+    document.getElementById('firstPinSave').addEventListener('click', handleFirstPinSave);
+    document.getElementById('firstPinCancel').addEventListener('click', closeSettingsSheet);
+    document.getElementById('pinLockOk').addEventListener('click', handlePinUnlock);
+    document.getElementById('pinLockCancel').addEventListener('click', closeSettingsSheet);
+    document.getElementById('savePartnerBtn').addEventListener('click', handleSavePartner);
+    document.getElementById('settingsClose').addEventListener('click', closeSettingsSheet);
+    // Owner / Partner inline edit toggles
+    document.getElementById('ownerEditBtn').addEventListener('click', () => setFieldEdit('owner', true));
+    document.getElementById('ownerCancel').addEventListener('click', () => {
+      document.getElementById('ownerInput').value = userEmail || '';
+      document.getElementById('ownerError').hidden = true;
+      setFieldEdit('owner', false);
+    });
+    document.getElementById('ownerSave').addEventListener('click', handleSaveOwner);
+    document.getElementById('partnerEditBtn').addEventListener('click', () => setFieldEdit('partner', true));
+    document.getElementById('partnerCancel').addEventListener('click', () => {
+      document.getElementById('partnerInput').value = partnerEmail || '';
+      document.getElementById('partnerError').hidden = true;
+      setFieldEdit('partner', false);
+    });
+    document.getElementById('changePinBtn').addEventListener('click', () => {
+      document.getElementById('pinChange1').value = '';
+      document.getElementById('pinChange2').value = '';
+      document.getElementById('changePinError').hidden = true;
+      setSettingsView('viewChangePin');
+    });
+    document.getElementById('changePinCancel').addEventListener('click', () => setSettingsView('viewSettings'));
+    document.getElementById('changePinSave').addEventListener('click', handleChangePinSave);
+    [['pinUnlock', handlePinUnlock], ['pinNew2', handleFirstPinSave], ['pinChange2', handleChangePinSave], ['partnerInput', handleSavePartner]]
+      .forEach(([id, fn]) => {
+        document.getElementById(id).addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); fn(); }
+        });
+      });
+
+    // PIN auto-advance: 4けた はいったら つぎの 入力欄に 自動で 移動
+    document.querySelectorAll('.pin-autonext').forEach(el => {
+      el.addEventListener('input', () => {
+        if (el.value.length >= 4) {
+          const next = document.getElementById(el.dataset.next);
+          if (next) next.focus();
+        }
+      });
+    });
+
+    // tour wiring (replaces old help modal)
+    document.getElementById('helpBtn').addEventListener('click', () => startTour());
+    document.getElementById('tourNext').addEventListener('click', () => {
+      if (tourIdx >= tourSteps.length - 1) endTour();
+      else showTourStep(tourIdx + 1);
+    });
+    document.getElementById('tourPrev').addEventListener('click', () => showTourStep(tourIdx - 1));
+    document.getElementById('tourSkip').addEventListener('click', endTour);
+    document.addEventListener('keydown', e => {
+      if (!tourActive) return;
+      if (e.key === 'Escape')   { e.preventDefault(); endTour(); }
+      if (e.key === 'ArrowRight'){ e.preventDefault(); if (tourIdx < tourSteps.length - 1) showTourStep(tourIdx + 1); else endTour(); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); if (tourIdx > 0) showTourStep(tourIdx - 1); }
+    });
+
+    // onboarding
+    document.getElementById('obWelcomeNext').addEventListener('click', () => {
+      if (pinSet) showObStep(2);
+      else { showObStep(1); setTimeout(() => document.getElementById('obPin1').focus(), 100); }
+    });
+    document.getElementById('obPinNext').addEventListener('click', obSavePin);
+    document.getElementById('obPartnerNext').addEventListener('click', obSavePartner);
+    document.getElementById('obDoneFinish').addEventListener('click', endOnboarding);
+    [['obPin2', obSavePin], ['obPartner', obSavePartner]].forEach(([id, fn]) => {
+      document.getElementById(id).addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); fn(); }
+      });
+    });
+
+    log('init', 'fetching initial list + eventList');
+    Promise.all([api('list'), api('eventList')])
+      .then(arr => { log('init', 'initial fetch done'); arr.forEach(consume); })
+      .catch(e => err('init', 'initial fetch failed:', e.message || e));
+
+    setInterval(() => {
+      if (pendingUndo.size === 0 && !document.hidden) { log('poll', 'tick'); pollAll(); }
+    }, 15000);
+    document.addEventListener('visibilitychange', () => {
+      log('vis', 'visibilitychange hidden=', document.hidden);
+      if (!document.hidden) pollAll();
+    });
+    log('init', 'initApp finished — wired listeners');
+  }
+})();
+</script>
+</body>
+</html>
