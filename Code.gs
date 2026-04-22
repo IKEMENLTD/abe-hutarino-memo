@@ -14,6 +14,10 @@ const TZ = 'Asia/Tokyo';
 // 消費者 Gmail アカウントでは空文字を返すため、ここに owner メール を ハードコード する。
 const OWNER_EMAIL_FALLBACK = 'ooxmichaelxoo@gmail.com';
 
+// 予定操作の メール送信時、owner 本人にも控えを bcc で送る。
+// 理由: お母さんが「送った証拠」を受信箱で確認できるようにする。Gmail 迷惑判定で届かない事故の早期検出にも有効。
+const OWNER_BCC_ON_SEND = true;
+
 // per-request cache
 let __ownerCache = null;
 let __partnerCache = null;
@@ -296,6 +300,8 @@ function apiEventList() { return withLock_(() => eventsList_(getEventsSheet_()))
 
 function apiEventAdd(email, text, scheduledAt) {
   return withLock_(() => {
+    // partnerEmail が未設定 でも ローカル カレンダー には 入れる。
+    // 画面上 "カレンダー のみ。みせってい" の バッジ と トースト で ユーザーに 伝える。
     const sheet = getEventsSheet_();
     const t = String(text || '').trim().slice(0, 200);
     const sched = parseISO_(scheduledAt);
@@ -303,22 +309,23 @@ function apiEventAdd(email, text, scheduledAt) {
     if (!sched) throw new Error('日時が ただしくありません');
     const id = Utilities.getUuid();
     const now = new Date();
+    // カレンダー登録とメール送信は独立。片方が失敗してももう片方で届く冗長設計。
     const cal = createCalendarEvent_(t, sched);
-    const notifyStatus = cal.ok
-      ? 'calendar_sent'
-      : sendNewEventEmail_(email, t, sched);
+    const mailStatus = sendNewEventEmail_(email, t, sched);
+    const notifyStatus = composeNotifyStatus_(cal, mailStatus);
     appendRow_(sheet, EVENT_HEADERS, {
       id: id, text: t, scheduledAt: sched.toISOString(), createdBy: email,
       seen: false, done: false,
       createdAt: now.toISOString(), updatedAt: now.toISOString(), deletedAt: '',
       notifyStatus: notifyStatus, calendarEventId: cal.id,
     });
-    return eventsList_(sheet);
+    return Object.assign(eventsList_(sheet), { notifyStatus: notifyStatus });
   });
 }
 
 function apiEventEdit(email, id, text, scheduledAt) {
   return withLock_(() => {
+    // partnerEmail が なくても 既存 の 予定 は 編集 できる (みせってい 状態でも 詰まらせない)。
     const sheet = getEventsSheet_();
     const target = rows_(sheet).find(r => String(r.id) === String(id) && !r.deletedAt);
     if (!target) throw new Error('よていが みつかりません');
@@ -331,18 +338,20 @@ function apiEventEdit(email, id, text, scheduledAt) {
     const oldCalendarId = String(target.calendarEventId || '');
 
     let newCalendarId = oldCalendarId;
-    let calOk = true;
+    let calOk;
     const upd = updateCalendarEvent_(oldCalendarId, t, sched);
     if (upd.shouldRecreate) {
+      // 旧 ID が見つからない場合、ゴミを残さないよう明示削除を試みてから再作成。
+      deleteCalendarEvent_(oldCalendarId);
       const created = createCalendarEvent_(t, sched);
       newCalendarId = created.id;
       calOk = created.ok;
     } else {
       calOk = upd.ok;
     }
-    const notifyStatus = calOk
-      ? 'calendar_updated'
-      : sendEditEventEmail_(email, oldText, oldSched, t, sched);
+    // Calendar の setTime は invitee に更新通知を送らない仕様のため、常に MailApp で通知する。
+    const mailStatus = sendEditEventEmail_(email, oldText, oldSched, t, sched);
+    const notifyStatus = composeNotifyStatus_({ ok: calOk }, mailStatus);
 
     setRowValuesAtomic_(sheet, target._row, {
       text: t,
@@ -352,7 +361,7 @@ function apiEventEdit(email, id, text, scheduledAt) {
       calendarEventId: newCalendarId,
       notifyStatus: notifyStatus,
     });
-    return eventsList_(sheet);
+    return Object.assign(eventsList_(sheet), { notifyStatus: notifyStatus });
   });
 }
 
@@ -364,16 +373,16 @@ function apiEventDelete(email, id) {
     const text = String(target.text);
     const sched = parseISO_(target.scheduledAt);
     const calOk = deleteCalendarEvent_(String(target.calendarEventId || ''));
-    const notifyStatus = calOk
-      ? 'calendar_cancelled'
-      : sendCancelEventEmail_(email, text, sched);
+    // CalendarApp.deleteEvent() は ゲストにキャンセル通知を送らない仕様のため、常に MailApp で通知する。
+    const mailStatus = sendCancelEventEmail_(email, text, sched);
+    const notifyStatus = composeNotifyStatus_({ ok: calOk }, mailStatus);
 
     setRowValuesAtomic_(sheet, target._row, {
       deletedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       notifyStatus: notifyStatus,
     });
-    return eventsList_(sheet);
+    return Object.assign(eventsList_(sheet), { notifyStatus: notifyStatus });
   });
 }
 
@@ -462,15 +471,12 @@ function parseISO_(s) {
 // ============ Calendar + Mail ============
 
 function createCalendarEvent_(text, sched) {
-  const partner = getPartnerEmail_();
-  if (!partner) return { id: '', ok: false };
   try {
     const cal = CalendarApp.getDefaultCalendar();
     const end = new Date(sched.getTime() + 30 * 60 * 1000);
-    const event = cal.createEvent(text, sched, end, {
-      guests: partner,
-      sendInvites: true,
-    });
+    const partner = getPartnerEmail_();
+    const opts = partner ? { guests: partner, sendInvites: true } : {};
+    const event = cal.createEvent(text, sched, end, opts);
     return { id: event.getId(), ok: true };
   } catch (e) {
     return { id: '', ok: false };
@@ -498,6 +504,8 @@ function deleteCalendarEvent_(eventId) {
     event.deleteEvent();
     return true;
   } catch (e) {
+    // 孤立 カレンダーイベント が 残る 可能性があるため ログに残す。
+    Logger.log('deleteCalendarEvent_ failed id=' + eventId + ' err=' + (e && e.message));
     return false;
   }
 }
@@ -534,15 +542,27 @@ function sendCancelEventEmail_(sender, text, sched) {
 
 function sendMail_(opts) {
   const to = getPartnerEmail_();
-  if (!to) return 'skipped';
+  if (!to) return 'skipped_no_partner';
   try {
     const remaining = MailApp.getRemainingDailyQuota();
     if (remaining <= 0) return 'quota_exceeded';
-    MailApp.sendEmail({ to: to, subject: opts.subject, body: opts.body });
+    const params = { to: to, subject: opts.subject, body: opts.body, name: 'ふたりのメモ' };
+    if (OWNER_BCC_ON_SEND) {
+      const owner = getOwnerEmail_();
+      if (owner && owner !== to) params.bcc = owner;
+    }
+    MailApp.sendEmail(params);
     return 'sent';
   } catch (e) {
     return 'failed:' + (e && e.message ? String(e.message).slice(0, 60) : 'unknown');
   }
+}
+
+// 画面トースト用のステータス文字列を組み立てる: "cal:ok mail:sent" など。
+// 値を 2 次元化することで、カレンダーとメールを独立して診断できる。
+function composeNotifyStatus_(cal, mailStatus) {
+  const calPart = cal && cal.ok ? 'ok' : 'ng';
+  return 'cal:' + calPart + ' mail:' + String(mailStatus || 'unknown');
 }
 
 // ============ デバッグ ============
@@ -574,6 +594,22 @@ function debugScopes() {
   } catch (e) {
     Logger.log('Settings read FAILED: ' + e.message);
   }
+}
+
+// 実際に メール を 1 通送って 到達確認する。
+// partnerEmail 未設定 なら skipped_no_partner が ログに出る。
+function debugSendTestEmail() {
+  Logger.log('=== Send Test Mail ===');
+  Logger.log('owner  : ' + getOwnerEmail_());
+  Logger.log('partner: ' + getPartnerEmail_());
+  try { Logger.log('remaining quota: ' + MailApp.getRemainingDailyQuota()); } catch (e) { Logger.log('quota FAILED: ' + e.message); }
+  const status = sendMail_({
+    subject: '【テスト】ふたりのメモ 到達確認',
+    body:
+      'この メール が とどいたら メール 送信 は うごいて います。\n' +
+      '送信時刻: ' + new Date().toISOString() + '\n',
+  });
+  Logger.log('sendMail_ returned: ' + status);
 }
 
 // 実際に Calendar に テスト イベント を 作って 削除する (招待は送らない)

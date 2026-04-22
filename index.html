@@ -1269,6 +1269,7 @@
     if (msg === 'invalid_pin_format') return '4けた の すうじ で いれて ください';
     if (msg === 'invalid_email') return 'メール の かたち が ちがいます';
     if (msg === 'owner_only')   return 'おかあさん だけ の そうさ です';
+    if (msg === 'partner_not_set') return 'むすこさんの メール が みせってい です。せってい から いれて ください';
     if (msg.startsWith('HTTP 5')) return 'サーバー が こんで います。すこし まって もう いちど';
     if (msg.startsWith('HTTP 4')) return 'おくれませんでした。もう いちど ためして ください';
     if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network'))
@@ -1365,27 +1366,24 @@
     text.textContent = ev.text;
     body.appendChild(text);
 
-    if (ev.notifyStatus === 'sent' || ev.notifyStatus === 'calendar_sent' || ev.notifyStatus === 'calendar_updated' || ev.notifyStatus === 'calendar_cancelled') {
+    const ns = parseNotifyStatus(ev.notifyStatus);
+    if (ns && ns.level === 'ok') {
       const ok = document.createElement('div');
       ok.className = 'event-notify-ok';
-      ok.textContent = ev.notifyStatus === 'calendar_sent' ? '✓ 息子さん に カレンダー で とどきました'
-                     : ev.notifyStatus === 'calendar_updated' ? '✓ 息子さん の カレンダー も かえました'
-                     : ev.notifyStatus === 'calendar_cancelled' ? '✓ 息子さん に とりけし を つたえました'
-                     : '✓ 息子さん に メール を おくりました';
+      ok.textContent = ns.text;
       body.appendChild(ok);
-    } else if (ev.notifyStatus === 'failed' || ev.notifyStatus === 'quota_exceeded') {
+    } else if (ns && (ns.level === 'warn' || ns.level === 'err')) {
       const warn = document.createElement('div');
       warn.className = 'event-notify-warning';
-      const txt = ev.notifyStatus === 'quota_exceeded' ? 'きょう おくれる メール の かず に なりました' : 'メール が おくれません でした';
-      warn.textContent = txt;
+      warn.textContent = ns.text;
       body.appendChild(warn);
-      if (isOwner) {
+      if (isOwner && ns.retry) {
         const retry = document.createElement('button');
         retry.type = 'button'; retry.className = 'btn-link'; retry.style.cssText = 'color: var(--primary); padding: 4px 8px; font-size: 13px; text-decoration: underline; background: transparent; border: none; cursor: pointer; margin-top: 4px;';
         retry.textContent = 'もう いちど おくる';
         retry.addEventListener('click', async () => {
-          await call('eventEdit', { id: ev.id, text: ev.text, scheduledAt: ev.scheduledAt });
-          toast('もう いちど おくりました');
+          const r = await call('eventEdit', { id: ev.id, text: ev.text, scheduledAt: ev.scheduledAt });
+          toast(notifyToast(r, 'もう いちど おくりました'));
         });
         body.appendChild(retry);
       }
@@ -1480,7 +1478,7 @@
   function confirmDelete(ev) {
     const html = '<strong>「' + escapeHtml(ev.text) + '」</strong> の よてい を けします。むすこさんに とりけしの おしらせも いきます。よろしいですか？';
     showSheet(html, 'けす', 'やめる', async () => {
-      try { await call('eventDelete', { id: ev.id }); toast('けしました'); } catch (_) {}
+      try { const r = await call('eventDelete', { id: ev.id }); toast(notifyToast(r, 'けしました')); } catch (_) {}
     });
   }
 
@@ -1538,6 +1536,42 @@
     el.textContent = msg; el.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  // "cal:ok mail:sent" 形式の notifyStatus を { level, text, retry } に分解する。
+  // 各イベント行のバッジ と トーストの 両方から使う。
+  // level: 'ok' = 全部うまくいった / 'warn' = 片方届いた / 'err' = 両方失敗
+  function parseNotifyStatus(ns) {
+    if (!ns) return null;
+    const m = String(ns).match(/cal:(\S+)\s+mail:(\S+)/);
+    if (!m) return null;
+    const cal = m[1];
+    const mail = m[2];
+    if (cal === 'ok' && mail === 'sent')
+      return { level: 'ok', text: '✓ むすこさんに カレンダー と メール で とどきました', retry: false };
+    if (cal === 'ok' && mail === 'skipped_no_partner')
+      return { level: 'warn', text: 'カレンダー のみ。むすこさんの メール が みせってい です', retry: false };
+    if (cal === 'ok' && mail === 'quota_exceeded')
+      return { level: 'warn', text: 'カレンダー OK。メールは きょうの 上限 で 送れません', retry: true };
+    if (cal === 'ok' && mail.indexOf('failed') === 0)
+      return { level: 'warn', text: 'カレンダー OK。メール しっぱい', retry: true };
+    if (cal === 'ng' && mail === 'sent')
+      return { level: 'warn', text: 'メール のみ とどきました (カレンダー しっぱい)', retry: true };
+    if (cal === 'ng' && mail === 'skipped_no_partner')
+      return { level: 'err', text: 'むすこさんに おしらせ できませんでした (みせってい)', retry: false };
+    if (cal === 'ng' && mail === 'quota_exceeded')
+      return { level: 'err', text: 'おしらせ できませんでした (メール 上限)', retry: true };
+    if (cal === 'ng')
+      return { level: 'err', text: 'おしらせ できませんでした', retry: true };
+    return null;
+  }
+
+  // サーバー返却 notifyStatus を トースト文に整形 (バッジ と 同じロジック を 1行に)。
+  function notifyToast(data, baseMsg) {
+    const ns = parseNotifyStatus(data && data.notifyStatus);
+    if (!ns) return baseMsg;
+    if (ns.level === 'ok') return baseMsg + ' / おしらせ ずみ';
+    return baseMsg + ' (' + ns.text + ')';
   }
 
   let sheetLastFocus = null;
@@ -2010,8 +2044,8 @@
     showSheet(html, 'はい', 'なおす', async () => {
       await withButton(saveBtn, async () => {
         try {
-          if (editingId) { await call('eventEdit', { id: editingId, text: text, scheduledAt: sched.toISOString() }); toast('へんこう しました'); }
-          else { await call('eventAdd', { text: text, scheduledAt: sched.toISOString() }); toast('ほぞん しました'); }
+          if (editingId) { const r = await call('eventEdit', { id: editingId, text: text, scheduledAt: sched.toISOString() }); toast(notifyToast(r, 'へんこう しました')); }
+          else { const r = await call('eventAdd', { text: text, scheduledAt: sched.toISOString() }); toast(notifyToast(r, 'ほぞん しました')); }
           resetEditor();
         } catch (_) {}
       }, 'おくっています');

@@ -218,6 +218,24 @@
 GAS エディタから直接実行できる診断関数:
 
 - `debugScopes()` — Calendar / Mail / Session 各 API が実行可能か確認
+- `debugSendTestEmail()` — `settings.partnerEmail` 宛に実際に 1 通テストメールを送信（bcc: owner）。**メールが届かないときはまずこれを実行**
 - `debugCreateTestCalendarEvent()` — カレンダーにテストイベント作成 → 即削除（招待は送らない）
 
 ログは GAS エディタの「実行数」→ 該当行→「ログを表示」で確認。
+
+---
+
+## 通知ステータス（notifyStatus）の見方
+
+予定の各行には通知結果バッジが表示されます。形式は `cal:ok|ng mail:sent|skipped_no_partner|quota_exceeded|failed:*` の 2 次元。
+
+| バッジ表示 | 意味 | 対処 |
+|---|---|---|
+| ✓ むすこさんに カレンダー と メール で とどきました | 両方 OK | なし |
+| カレンダー のみ。むすこさんの メール が みせってい です | partnerEmail 未設定 | せってい から登録 |
+| カレンダー OK。メールは きょうの 上限 で 送れません | 100通/日クォータ | 翌日再送 or 「もう いちど おくる」 |
+| カレンダー OK。メール しっぱい | MailApp 例外 | GAS の承認ダイアログ確認。`debugScopes()` 実行 |
+| メール のみ とどきました (カレンダー しっぱい) | Calendar 例外 | `debugCreateTestCalendarEvent()` 確認 |
+| おしらせ できませんでした | 両方失敗 | `debugSendTestEmail()` + `debugScopes()` 両方実行 |
+
+オーナー（お母さん）のみ、警告バッジの下に「もう いちど おくる」ボタンが出ます。
