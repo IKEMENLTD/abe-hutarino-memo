@@ -18,9 +18,16 @@ const OWNER_EMAIL_FALLBACK = 'ooxmichaelxoo@gmail.com';
 // 理由: お母さんが「送った証拠」を受信箱で確認できるようにする。Gmail 迷惑判定で届かない事故の早期検出にも有効。
 const OWNER_BCC_ON_SEND = true;
 
+// 表示名 のデフォルト。settings シートに値が無いときに使う。
+// メール本文 の "〇〇 から …" の 〇〇 部分。
+const DEFAULT_OWNER_NAME = 'おかあさん';
+const DEFAULT_PARTNER_NAME = '息子さん';
+
 // per-request cache
 let __ownerCache = null;
 let __partnerCache = null;
+let __ownerNameCache = null;
+let __partnerNameCache = null;
 
 function doGet(e)  { return handle_((e && e.parameter) || {}); }
 function doPost(e) {
@@ -33,6 +40,7 @@ function doPost(e) {
 
 function handle_(params) {
   __ownerCache = null; __partnerCache = null;  // reset cache per request
+  __ownerNameCache = null; __partnerNameCache = null;
   const action = String(params.action || 'list');
   let result;
   try {
@@ -48,6 +56,14 @@ function handle_(params) {
       case 'setOwner':
         if (!isOwner_(email)) throw new Error('owner_only');
         result = apiSetOwner(params.owner, params.pin);
+        break;
+      case 'setOwnerName':
+        if (!isOwner_(email)) throw new Error('owner_only');
+        result = apiSetOwnerName(params.name, params.pin);
+        break;
+      case 'setPartnerName':
+        if (!isOwner_(email)) throw new Error('owner_only');
+        result = apiSetPartnerName(params.name, params.pin);
         break;
       case 'verifyPin':
         if (!isOwner_(email)) throw new Error('owner_only');
@@ -112,6 +128,35 @@ function getPartnerEmail_() {
   return __partnerCache;
 }
 
+function getOwnerName_() {
+  if (__ownerNameCache !== null) return __ownerNameCache;
+  const sheet = getSettingsSheet_();
+  const row = rows_(sheet).find(r => r.key === 'ownerName');
+  const v = row ? String(row.value || '').trim() : '';
+  __ownerNameCache = v || DEFAULT_OWNER_NAME;
+  return __ownerNameCache;
+}
+
+function getPartnerName_() {
+  if (__partnerNameCache !== null) return __partnerNameCache;
+  const sheet = getSettingsSheet_();
+  const row = rows_(sheet).find(r => r.key === 'partnerName');
+  const v = row ? String(row.value || '').trim() : '';
+  __partnerNameCache = v || DEFAULT_PARTNER_NAME;
+  return __partnerNameCache;
+}
+
+// メール本文用の "〇〇 から" の 〇〇 を解決する。
+// 受信者は partner なので、送信者が owner の場合 owner名 ("おかあさん"等) を返す。
+// 送信者の email が マッチしない 場合は raw email を返す (誰かわからない事故防止)。
+function senderLabel_(email) {
+  const e = String(email || '').toLowerCase();
+  if (!e) return getOwnerName_();   // 空の場合は owner と仮定 (mark seen 等)
+  if (e === getOwnerEmail_()) return getOwnerName_();
+  if (e === getPartnerEmail_()) return getPartnerName_();
+  return e;
+}
+
 function isOwner_(email) { return !!email && email === getOwnerEmail_(); }
 function isAllowed_(email) {
   if (!email) return false;
@@ -124,9 +169,41 @@ function apiGetConfig(callerEmail) {
   return {
     owner: getOwnerEmail_(),
     partner: getPartnerEmail_(),
+    ownerName: getOwnerName_(),
+    partnerName: getPartnerName_(),
     isOwner: isOwner_(callerEmail),
     pinSet: !!getPinHash_(),
   };
+}
+
+function apiSetOwnerName(name, pin) {
+  return withLock_(() => {
+    if (getPinHash_() && !verifyPin_(pin)) throw new Error('wrong_pin');
+    const v = String(name || '').trim().slice(0, 20);
+    if (!v) throw new Error('name_required');
+    setSettingValue_('ownerName', v);
+    __ownerNameCache = v;
+    return apiGetConfig(getOwnerEmail_());
+  });
+}
+
+function apiSetPartnerName(name, pin) {
+  return withLock_(() => {
+    if (getPinHash_() && !verifyPin_(pin)) throw new Error('wrong_pin');
+    const v = String(name || '').trim().slice(0, 20);
+    if (!v) throw new Error('name_required');
+    setSettingValue_('partnerName', v);
+    __partnerNameCache = v;
+    return apiGetConfig(getOwnerEmail_());
+  });
+}
+
+// settings シート の 任意キーに値を upsert する。pinHash 等 を 含めた 既存パターン と 同等。
+function setSettingValue_(key, value) {
+  const sheet = getSettingsSheet_();
+  const row = rows_(sheet).find(r => r.key === key);
+  if (row) sheet.getRange(row._row, 2).setValue(value);
+  else     sheet.appendRow([key, value]);
 }
 
 function apiSetPartner(partner, pin) {
@@ -279,7 +356,7 @@ function markAllSeen_(sheet, senderEmail) {
   if (newlySeen > 0 && getPartnerEmail_()) {
     sendMail_({
       subject: '「みたよ」が とどきました',
-      body: (senderEmail || 'お母さん') + ' から ' + newlySeen + ' こ の タスクに「みたよ」が とどきました。',
+      body: senderLabel_(senderEmail) + ' から ' + newlySeen + ' こ の タスクに「みたよ」が とどきました。',
     });
   }
   return list_(sheet);
@@ -352,6 +429,10 @@ function apiEventEdit(email, id, text, scheduledAt) {
     // Calendar の setTime は invitee に更新通知を送らない仕様のため、常に MailApp で通知する。
     const mailStatus = sendEditEventEmail_(email, oldText, oldSched, t, sched);
     const notifyStatus = composeNotifyStatus_({ ok: calOk }, mailStatus);
+
+    // 時刻が 変わると 旧 scheduledAt 用 の リマインダー送信済みフラグ が 残るので クリア。
+    // deleteProperty は キー が なくても 例外を出さないので 無条件で 呼んで OK。
+    try { PropertiesService.getScriptProperties().deleteProperty('rsent:' + String(id)); } catch (_) {}
 
     setRowValuesAtomic_(sheet, target._row, {
       text: t,
@@ -514,7 +595,7 @@ function sendNewEventEmail_(sender, text, sched) {
   return sendMail_({
     subject: '【よてい】' + text,
     body:
-      (sender || 'お母さん') + ' から あたらしい よてい が とどきました。\n\n' +
+      senderLabel_(sender) + ' から あたらしい よてい が とどきました。\n\n' +
       'いつ: ' + formatDateTime_(sched) + '\n' +
       'なに: ' + text + '\n',
   });
@@ -524,7 +605,7 @@ function sendEditEventEmail_(sender, oldText, oldSched, newText, newSched) {
   return sendMail_({
     subject: '【よてい へんこう】' + newText,
     body:
-      (sender || 'お母さん') + ' が よてい を へんこう しました。\n\n' +
+      senderLabel_(sender) + ' が よてい を へんこう しました。\n\n' +
       'まえ: ' + (oldSched ? formatDateTime_(oldSched) + '  ' + oldText : oldText) + '\n' +
       'いま: ' + formatDateTime_(newSched) + '  ' + newText + '\n',
   });
@@ -534,7 +615,7 @@ function sendCancelEventEmail_(sender, text, sched) {
   return sendMail_({
     subject: '【よてい とりけし】' + text,
     body:
-      (sender || 'お母さん') + ' が よてい を とりけし しました。\n\n' +
+      senderLabel_(sender) + ' が よてい を とりけし しました。\n\n' +
       'いつ: ' + (sched ? formatDateTime_(sched) : '') + '\n' +
       'なに: ' + text + '\n',
   });
@@ -625,4 +706,125 @@ function debugCreateTestCalendarEvent() {
   } catch (e) {
     Logger.log('TEST FAILED: ' + e.message);
   }
+}
+
+// ============ リマインダー (時間主導型トリガーで定期実行) ============
+// 既存の sendNewEventEmail_ は「予定追加した瞬間」に1通送るだけ。
+// この セクション は「予定時刻が近づいたら もう1通送る」リマインダー機能。
+//
+// 使い方:
+//   1. GAS エディタで setupTriggers を 一度だけ ▶ 実行
+//   2. 5分おきに checkAndSendReminders が自動で動く
+//   3. 予定時刻の REMINDER_LEAD_MINUTES 分前 に partner + (BCC)owner にメール送信
+//
+// 送信済みフラグは ScriptProperties で管理しているので、シート列の追加は不要。
+
+const REMINDER_LEAD_MINUTES = 30;          // 予定時刻の何分前に通知するか
+const REMINDER_CHECK_INTERVAL_MIN = 5;     // トリガー実行間隔(分)。LEAD より十分小さく
+
+/**
+ * GAS エディタから ▶ 実行する 設定 関数。
+ * 既存の同名トリガーを全削除 → 5分おきの新規トリガー作成 → 即時1回テスト実行。
+ * 冪等なので 何度実行しても 安全。
+ */
+function setupTriggers() {
+  const fn = 'checkAndSendReminders';
+  let removed = 0;
+  ScriptApp.getProjectTriggers().forEach(t => {
+    if (t.getHandlerFunction() === fn) { ScriptApp.deleteTrigger(t); removed++; }
+  });
+  ScriptApp.newTrigger(fn)
+    .timeBased()
+    .everyMinutes(REMINDER_CHECK_INTERVAL_MIN)
+    .create();
+  Logger.log('--- setupTriggers ---');
+  Logger.log('removed old triggers: ' + removed);
+  Logger.log('created: ' + fn + ' / every ' + REMINDER_CHECK_INTERVAL_MIN + ' min');
+  Logger.log('lead time: ' + REMINDER_LEAD_MINUTES + ' min before scheduledAt');
+  Logger.log('owner=' + getOwnerEmail_() + ' / partner=' + getPartnerEmail_());
+  try { Logger.log('mail quota=' + MailApp.getRemainingDailyQuota()); } catch (e) { Logger.log('quota check FAILED: ' + e.message); }
+  // 健全性確認のため即時1回実行
+  Logger.log('--- running checkAndSendReminders once now ---');
+  checkAndSendReminders();
+  Logger.log('--- setup done ---');
+}
+
+/**
+ * トリガー本体。5分おきに呼ばれる。
+ * 予定時刻まで [-INTERVAL分, +LEAD分] の窓に入っていて、まだ送ってない予定をメール送信。
+ */
+function checkAndSendReminders() {
+  withLock_(() => {
+    const props = PropertiesService.getScriptProperties();
+    const now = new Date();
+    const lowerMs = -REMINDER_CHECK_INTERVAL_MIN * 60 * 1000;
+    const upperMs = REMINDER_LEAD_MINUTES * 60 * 1000;
+    const sheet = getEventsSheet_();
+    let sent = 0, skipped = 0, examined = 0;
+
+    rows_(sheet).forEach(r => {
+      if (!r.id || r.deletedAt || parseBool_(r.done)) return;
+      const sched = parseISO_(r.scheduledAt);
+      if (!sched) return;
+      examined++;
+      const diffMs = sched.getTime() - now.getTime();
+      if (diffMs > upperMs || diffMs < lowerMs) return;
+
+      const key = 'rsent:' + String(r.id);
+      if (props.getProperty(key)) { skipped++; return; }
+
+      const status = sendReminderEmail_(String(r.text), sched, diffMs);
+      props.setProperty(key, now.toISOString() + '|' + status);
+      sent++;
+
+      // 監査用に notifyStatus にも 追記 (上限250文字)
+      const old = String(r.notifyStatus || '');
+      const merged = (old + ' / reminder:' + status).slice(0, 250);
+      setRowValuesAtomic_(sheet, r._row, { notifyStatus: merged });
+    });
+    Logger.log('checkAndSendReminders: now=' + now.toISOString() +
+               ' examined=' + examined + ' sent=' + sent + ' skipped(already)=' + skipped);
+  });
+}
+
+function sendReminderEmail_(text, sched, diffMs) {
+  const minutesUntil = Math.round(diffMs / 60000);
+  const whenLabel = minutesUntil <= 0 ? 'いま はじまり ます' : ('あと ' + minutesUntil + ' ふん');
+  return sendMail_({
+    subject: '【もうすぐ よてい】' + text,
+    body:
+      'もうすぐ よてい です。\n\n' +
+      'いつ: ' + formatDateTime_(sched) + '（' + whenLabel + '）\n' +
+      'なに: ' + text + '\n',
+  });
+}
+
+/**
+ * 「メールが届かない」を切り分ける診断ヘルパー。
+ * 直近10件の events を notifyStatus 付きで出力する。
+ *   - "mail:sent"               → 送信成功 (受信箱 / 迷惑 / All Mail を確認)
+ *   - "mail:skipped_no_partner" → partnerEmail 未設定
+ *   - "mail:quota_exceeded"     → GAS の 1日 メール 送信上限到達
+ *   - "mail:failed:..."         → 例外メッセージ (権限不足など)
+ */
+function debugRecentEventStatus() {
+  const sheet = getEventsSheet_();
+  const all = rows_(sheet).filter(r => r.id);
+  const recent = all.slice(-10).reverse();
+  Logger.log('=== Recent ' + recent.length + ' events ===');
+  recent.forEach(r => {
+    Logger.log('id=' + String(r.id).slice(0, 8) +
+               ' sched=' + r.scheduledAt +
+               ' text=' + String(r.text).slice(0, 30) +
+               ' status=' + String(r.notifyStatus || '(empty)') +
+               (r.deletedAt ? ' [DELETED]' : ''));
+  });
+  Logger.log('=== Settings ===');
+  Logger.log('owner=' + getOwnerEmail_());
+  Logger.log('partner=' + getPartnerEmail_());
+  try { Logger.log('mail quota=' + MailApp.getRemainingDailyQuota()); } catch (e) { Logger.log('quota FAILED: ' + e.message); }
+  Logger.log('=== Triggers ===');
+  ScriptApp.getProjectTriggers().forEach(t => {
+    Logger.log('handler=' + t.getHandlerFunction() + ' source=' + t.getEventType());
+  });
 }

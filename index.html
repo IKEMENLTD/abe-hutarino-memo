@@ -791,6 +791,46 @@
 
         <hr class="sheet-divider" style="margin: 18px 0">
 
+        <!-- Owner display name (メール本文で使う 呼び方) -->
+        <div class="settings-field">
+          <p class="settings-field-label">あなた の よびかた</p>
+          <p class="sheet-hint" style="margin-top:-4px; margin-bottom:8px">メール の 本文 で 「〇〇 から〜」 と つかわれます</p>
+          <div class="settings-field-display" id="ownerNameDisplay">
+            <span class="value" id="ownerNameCurrent">—</span>
+            <button class="settings-edit-btn" id="ownerNameEditBtn" type="button">かえる</button>
+          </div>
+          <div class="settings-field-edit" id="ownerNameEdit">
+            <input type="text" id="ownerNameInput" maxlength="20" placeholder="おかあさん">
+            <p class="sheet-error" id="ownerNameError" hidden></p>
+            <div class="sheet-actions" style="margin-top:12px">
+              <button class="btn btn-sub" id="ownerNameCancel" type="button">やめる</button>
+              <button class="btn" id="ownerNameSave" type="button">ほぞん</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="sheet-divider" style="margin: 18px 0">
+
+        <!-- Partner display name -->
+        <div class="settings-field">
+          <p class="settings-field-label">息子さん の よびかた</p>
+          <p class="sheet-hint" style="margin-top:-4px; margin-bottom:8px">メール の 本文 で 「〇〇 から〜」 と つかわれます</p>
+          <div class="settings-field-display" id="partnerNameDisplay">
+            <span class="value" id="partnerNameCurrent">—</span>
+            <button class="settings-edit-btn" id="partnerNameEditBtn" type="button">かえる</button>
+          </div>
+          <div class="settings-field-edit" id="partnerNameEdit">
+            <input type="text" id="partnerNameInput" maxlength="20" placeholder="息子さん">
+            <p class="sheet-error" id="partnerNameError" hidden></p>
+            <div class="sheet-actions" style="margin-top:12px">
+              <button class="btn btn-sub" id="partnerNameCancel" type="button">やめる</button>
+              <button class="btn" id="partnerNameSave" type="button">ほぞん</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="sheet-divider" style="margin: 18px 0">
+
         <button class="btn btn-sub" id="changePinBtn" type="button" style="width:100%; margin-bottom: 10px;">パスワード を かえる</button>
         <button class="btn btn-sub" id="settingsClose" type="button" style="width:100%">とじる</button>
       </div>
@@ -920,6 +960,8 @@
   let userEmail = null;
   let isOwner = false;
   let partnerEmail = '';
+  let ownerName = 'おかあさん';     // メール本文の "〇〇 から" の owner 表示名
+  let partnerName = '息子さん';     // 同 partner 表示名
   let pinSet = false;
   let pinUnlocked = false;     // セッション中だけ有効
   let pinForRequest = '';       // 設定保存時に送るPIN（メモリのみ）
@@ -1084,8 +1126,10 @@
       document.getElementById('authLoading').classList.remove('show');
       isOwner = !!cfg.isOwner;
       partnerEmail = cfg.partner || '';
+      ownerName = cfg.ownerName || 'おかあさん';
+      partnerName = cfg.partnerName || '息子さん';
       pinSet = !!cfg.pinSet;
-      log('auth', 'config:', { isOwner, partnerEmail, pinSet, owner: cfg.owner });
+      log('auth', 'config:', { isOwner, partnerEmail, ownerName, partnerName, pinSet, owner: cfg.owner });
       document.getElementById('authError').hidden = true;
       document.getElementById('authScreen').style.display = 'none';
       document.getElementById('appShell').classList.add('ready');
@@ -1654,15 +1698,69 @@
     document.getElementById('partnerCurrent').classList.toggle('empty', !partnerEmail);
     document.getElementById('ownerInput').value = userEmail || '';
     document.getElementById('partnerInput').value = partnerEmail || '';
+    document.getElementById('ownerNameCurrent').textContent = ownerName || '—';
+    document.getElementById('partnerNameCurrent').textContent = partnerName || '—';
+    document.getElementById('ownerNameInput').value = ownerName || '';
+    document.getElementById('partnerNameInput').value = partnerName || '';
     setFieldEdit('owner', false);
     setFieldEdit('partner', false);
-    ['ownerError','partnerError'].forEach(id => { const e = document.getElementById(id); e.hidden = true; e.textContent = ''; });
+    setFieldEdit('ownerName', false);
+    setFieldEdit('partnerName', false);
+    ['ownerError','partnerError','ownerNameError','partnerNameError']
+      .forEach(id => { const e = document.getElementById(id); if (e) { e.hidden = true; e.textContent = ''; } });
   }
 
   function setFieldEdit(name, edit) {
     document.getElementById(name + 'Display').style.display = edit ? 'none' : 'flex';
     document.getElementById(name + 'Edit').classList.toggle('show', edit);
-    if (edit) setTimeout(() => document.getElementById(name === 'owner' ? 'ownerInput' : 'partnerInput').focus(), 80);
+    if (edit) setTimeout(() => {
+      const input = document.getElementById(name + 'Input');
+      if (input) input.focus();
+    }, 80);
+  }
+
+  async function handleSaveOwnerName() {
+    const v = document.getElementById('ownerNameInput').value.trim();
+    const errEl = document.getElementById('ownerNameError');
+    const btn = document.getElementById('ownerNameSave');
+    if (!v) { errEl.textContent = 'よびかた を いれて ください'; errEl.hidden = false; return; }
+    if (v.length > 20) { errEl.textContent = '20もじ いない で いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        const res = await api('setOwnerName', { name: v, pin: pinForRequest });
+        ownerName = res.ownerName || v;
+        errEl.hidden = true;
+        toast('あなたの よびかた を ほぞん しました');
+        refreshSettingsView();
+      } catch (e) {
+        const msg = String(e.message || e);
+        errEl.textContent = msg === 'wrong_pin' ? 'パスワード が ちがいます。もういちど ひらいて ください' : friendlyError(e);
+        errEl.hidden = false;
+        if (msg === 'wrong_pin') { pinUnlocked = false; pinForRequest = ''; }
+      }
+    }, 'ほぞんちゅう');
+  }
+
+  async function handleSavePartnerName() {
+    const v = document.getElementById('partnerNameInput').value.trim();
+    const errEl = document.getElementById('partnerNameError');
+    const btn = document.getElementById('partnerNameSave');
+    if (!v) { errEl.textContent = 'よびかた を いれて ください'; errEl.hidden = false; return; }
+    if (v.length > 20) { errEl.textContent = '20もじ いない で いれて ください'; errEl.hidden = false; return; }
+    await withButton(btn, async () => {
+      try {
+        const res = await api('setPartnerName', { name: v, pin: pinForRequest });
+        partnerName = res.partnerName || v;
+        errEl.hidden = true;
+        toast('息子さん の よびかた を ほぞん しました');
+        refreshSettingsView();
+      } catch (e) {
+        const msg = String(e.message || e);
+        errEl.textContent = msg === 'wrong_pin' ? 'パスワード が ちがいます。もういちど ひらいて ください' : friendlyError(e);
+        errEl.hidden = false;
+        if (msg === 'wrong_pin') { pinUnlocked = false; pinForRequest = ''; }
+      }
+    }, 'ほぞんちゅう');
   }
 
   async function handleFirstPinSave() {
@@ -1774,6 +1872,7 @@
       }
     } catch (_) {}
     userEmail = null; isOwner = false; partnerEmail = '';
+    ownerName = 'おかあさん'; partnerName = '息子さん';
     pinSet = false; pinUnlocked = false; pinForRequest = '';
     location.reload();
   }
@@ -2161,6 +2260,24 @@
       document.getElementById('partnerError').hidden = true;
       setFieldEdit('partner', false);
     });
+
+    // Owner name (display name)
+    document.getElementById('ownerNameEditBtn').addEventListener('click', () => setFieldEdit('ownerName', true));
+    document.getElementById('ownerNameCancel').addEventListener('click', () => {
+      document.getElementById('ownerNameInput').value = ownerName || '';
+      document.getElementById('ownerNameError').hidden = true;
+      setFieldEdit('ownerName', false);
+    });
+    document.getElementById('ownerNameSave').addEventListener('click', handleSaveOwnerName);
+
+    // Partner name (display name)
+    document.getElementById('partnerNameEditBtn').addEventListener('click', () => setFieldEdit('partnerName', true));
+    document.getElementById('partnerNameCancel').addEventListener('click', () => {
+      document.getElementById('partnerNameInput').value = partnerName || '';
+      document.getElementById('partnerNameError').hidden = true;
+      setFieldEdit('partnerName', false);
+    });
+    document.getElementById('partnerNameSave').addEventListener('click', handleSavePartnerName);
     document.getElementById('changePinBtn').addEventListener('click', () => {
       document.getElementById('pinChange1').value = '';
       document.getElementById('pinChange2').value = '';
@@ -2169,7 +2286,8 @@
     });
     document.getElementById('changePinCancel').addEventListener('click', () => setSettingsView('viewSettings'));
     document.getElementById('changePinSave').addEventListener('click', handleChangePinSave);
-    [['pinUnlock', handlePinUnlock], ['pinNew2', handleFirstPinSave], ['pinChange2', handleChangePinSave], ['partnerInput', handleSavePartner]]
+    [['pinUnlock', handlePinUnlock], ['pinNew2', handleFirstPinSave], ['pinChange2', handleChangePinSave],
+     ['partnerInput', handleSavePartner], ['ownerNameInput', handleSaveOwnerName], ['partnerNameInput', handleSavePartnerName]]
       .forEach(([id, fn]) => {
         document.getElementById(id).addEventListener('keydown', e => {
           if (e.key === 'Enter') { e.preventDefault(); fn(); }
